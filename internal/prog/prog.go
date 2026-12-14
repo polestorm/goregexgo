@@ -43,7 +43,7 @@ func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }
 // Wartości domyślne limitów: docs/adr/0003-limits.md.
 const (
 	DefaultMaxProgram  = 1 << 18
-	DefaultMaxNesting  = 1000
+	DefaultMaxNesting  = 4096
 	DefaultExpandLimit = 64
 )
 

@@ -122,7 +122,7 @@ func TestXPathErrors(t *testing.T) {
 		{"a{1", CodeSyntax}, {"{1}", CodeSyntax}, {"a}", CodeSyntax}, {"]", CodeSyntax}, {"(?=a)", CodeSyntax}, {`[\1]`, CodeSyntax},
 		{`\1`, CodeSyntax}, {`(a\1)`, CodeSyntax}, {`(a)\2`, CodeSyntax}, {"[a[b]", CodeSyntax}, {"a\xff", CodeSyntax}, {"a\x00", CodeSyntax},
 		{"a{99999999999999999999}", CodeTooLarge}, {"a{2147483648}", CodeTooLarge},
-		{strings.Repeat("(", 600) + strings.Repeat(")", 600), CodeTooDeep},
+		{strings.Repeat("(", 1001) + strings.Repeat(")", 1001), CodeTooDeep},
 		{"(((((((((a{5000}){5000}){5000}){5000}){5000}){5000}){5000}){5000}){5000})", CodeTooLarge},
 	} {
 		_, err := CompileXPath(tc.pattern, Flags{})
@@ -235,6 +235,11 @@ func TestXSDSyntax(t *testing.T) {
 		{"a{2,}", []string{"aa", "aaaaa"}, []string{"a"}},
 		{"a{1,2}", []string{"a", "aa"}, []string{"", "aaa"}},
 		{"a{0,0}", []string{""}, []string{"a"}},
+		// {0,} to dowolnie wiele powtórzeń, nie zero (błąd znaleziony w tłumaczu goxsdgo przez porównanie z tym silnikiem)
+		{"a{0,}", []string{"", "a", "aaa"}, []string{"b"}},
+		{"(a+|b){0,}", []string{"", "a", "ab", "bb"}, []string{"c"}},
+		{"(a{2}){0,}", []string{"", "aa", "aaaa"}, []string{"a", "aaa"}},
+		{"x[0-9]{0,}", []string{"x", "x1", "x123"}, []string{"1"}},
 		{"(ab){2}c", []string{"ababc"}, []string{"abc"}},
 		// W XSD ^ i $ to zwykłe znaki, a nawiasy nie przechwytują.
 		{"^a$", []string{"^a$"}, []string{"a"}},
@@ -459,6 +464,35 @@ func TestDefaultStepBudget(t *testing.T) {
 	ok, steps, err := heavy.MatchStringSteps(input, 0)
 	if want := int64(1<<26 + 32*len(input)); ok || code(err) != CodeBudget || steps < want || steps > want+1 {
 		t.Errorf("heavy expression: %v, %d steps, %v", ok, steps, err)
+	}
+}
+
+// Tysiąc zagnieżdżonych grup mieści się w limicie także wtedy, gdy każda grupa ma alternatywę, konkatenację
+// i kwantyfikator (cztery węzły drzewa na poziom); tyle samo przyjmuje goxsdgo.
+// REQ: SAFE-001
+func TestNestingLimit(t *testing.T) {
+	for _, shape := range [][2]string{{"(", ")"}, {"(a|b", "c)*"}, {"(a|b", "c)?"}} {
+		for _, n := range []int{1000, 1001} {
+			pattern := strings.Repeat(shape[0], n) + "x" + strings.Repeat(shape[1], n)
+			re, err := CompileXSD(pattern, XSDOptions{})
+			if n > 1000 {
+				if code(err) != CodeTooDeep {
+					t.Errorf("%d × %q: %v, want too-deep", n, shape, err)
+				}
+				continue
+			}
+			if err != nil {
+				t.Errorf("%d × %q: %v", n, shape, err)
+				continue
+			}
+			input := strings.Repeat("b", n) + "x" + strings.Repeat("c", n)
+			if shape[0] == "(" {
+				input = "x"
+			}
+			if ok, err := re.MatchString(input); !ok || err != nil {
+				t.Errorf("%d × %q does not match: %v, %v", n, shape, ok, err)
+			}
+		}
 	}
 }
 

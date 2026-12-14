@@ -32,3 +32,5 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
 - 2026-12-14: matching without backtracking has a default budget of steps too: 67,108,864 plus 32 for every
   byte of the input. An expression that keeps thousands of states alive at every position now ends with the
   error `budget` after about two seconds instead of running for much longer.
+- 2026-12-14: groups may be nested 1,000 deep (was 500), the limit `goxsdgo` has had so far. The compiler's
+  own limit on the depth of the tree was too low for that and is raised with it.

@@ -33,8 +33,8 @@ z licznikami do 2 147 483 647, mieszczą się w wartościach poniżej: żaden ni
 | Limit | Wartość domyślna | Gdzie | Uzasadnienie |
 |---|---|---|---|
 | długość wzorca | 1 048 576 bajtów | parser | wzorce w schematach i zapytaniach mają do kilku tysięcy znaków; limit chroni tylko przed wejściem wielkości megabajtów |
-| zagnieżdżenie grup | 500 | parser | parser jest rekurencyjny, więc głębokość musi być ograniczona; prawdziwe wzorce mają kilka poziomów |
-| zagnieżdżenie drzewa | 1 000 | kompilator | drzewo ma najwyżej dwa węzły na poziom grupy (grupa i licznik) |
+| zagnieżdżenie grup | 1 000 (zmiana z 2026-12-14, niżej; wcześniej 500) | parser | parser jest rekurencyjny, więc głębokość musi być ograniczona; prawdziwe wzorce mają kilka poziomów |
+| zagnieżdżenie drzewa | 4 096 (wcześniej 1 000) | kompilator | drzewo ma najwyżej cztery węzły na poziom grupy (grupa, alternatywa, konkatenacja, kwantyfikator); wcześniejszy opis „dwa węzły” był błędny i grupa z alternatywą i kwantyfikatorem trafiała w limit już przy ok. 250 poziomach |
 | rozmiar programu | 262 144 instrukcji | kompilator | liczniki ponad próg kopiowania nie powiększają programu, więc taki rozmiar daje dopiero wzorzec wielkości setek kilobajtów |
 | próg kopiowania licznika (`ExpandLimit`) | 64 kopii | kompilator | ADR 0002 |
 | zagnieżdżenie liczników w stanie wątku | 8 (od ADR 0004; wcześniej 4) | kompilator | stała, nie limit do ustawienia (ADR 0002) |
@@ -73,4 +73,10 @@ w etapie 5; do tego czasu odbiorca, który spodziewa się takich wzorców, podno
    żadnej długości; stała część to około 2 s na najwolniejszej ścieżce (stany z licznikami, około 35 mln kroków
    na sekundę na Macu właściciela). Ten sam przypadek kończy się teraz błędem `budget` po około 2 s. Wartość
    ujemna `MaxSteps` przywraca brak budżetu.
+4. **Zagnieżdżenie grup 1 000 (2026-12-14).** Sesja goxsdgo zgłosiła, że jej dotychczasowy limit to 1 000,
+   a nasz 500 czyniłby wariant na goregexgo węższym. Właściciel: „możesz podnieść liczbę nawiasów do 1000”.
+   Razem z tym limit zagnieżdżenia drzewa w kompilatorze rośnie z 1 000 do 4 096, bo jeden poziom grupy to do
+   czterech węzłów drzewa; inaczej limit grup byłby w praktyce niższy od podanego. Sprawdza to
+   `TestNestingLimit`: 1 000 poziomów w trzech kształtach kompiluje się i dopasowuje w kilka milisekund,
+   1 001 daje `too-deep`.
 

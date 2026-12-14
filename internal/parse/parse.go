@@ -60,7 +60,7 @@ const (
 // Wartości domyślne limitów: docs/adr/0003-limits.md.
 const (
 	DefaultMaxPattern = 1 << 20
-	DefaultMaxNesting = 500
+	DefaultMaxNesting = 1000
 )
 
 // Options wybiera odmianę i flagi.
