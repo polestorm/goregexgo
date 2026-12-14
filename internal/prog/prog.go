@@ -42,7 +42,7 @@ type Error struct {
 
 func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }
 
-// Wartości domyślne limitów. Tymczasowe: pytanie 9 w docs/adr/open-questions.md.
+// Wartości domyślne limitów: docs/adr/0003-limits.md.
 const (
 	DefaultMaxProgram  = 1 << 18
 	DefaultMaxNesting  = 1000

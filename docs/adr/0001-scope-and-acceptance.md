@@ -88,7 +88,7 @@ Wszystkie jednocześnie, zmierzone i zapisane z datą i commitem w `../testing.m
 
 | # | Kryterium | ROADIE |
 |---|---|---|
-| 1 | `fn/matches.re.xml`: 1 012 z 1 012 na poziomie silnika | R, O |
+| 1 | `fn/matches.re.xml`: 1 002 z 1 002 na poziomie silnika (poprawka z 2026-12-14, zgoda właściciela: wcześniej „1 012 z 1 012”; plik ma 1 009 przypadków, z czego 1 002 dotyczą XPath 3.1 z XSD 1.1, pytanie 12) | R, O |
 | 2 | Pięć zestawów QT3 w goxpath3go z wariantem goregexgo: 1 343 z 1 343 (dziś 1 317 na RE2) | R, I |
 | 3 | Brak regresji względem wariantu RE2: goxpath3go (QT3) i goxsdgo (zestaw W3C XML Schema) | R |
 | 4 | Czas liniowy bez odwołań wstecznych: test na wzorcach złośliwych, czas rośnie liniowo z długością napisu | E |

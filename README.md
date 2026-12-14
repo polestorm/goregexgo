@@ -4,8 +4,9 @@ A regular expression engine in pure Go for the regular expressions of XPath 3.1 
 W3C recommendations and the Unicode standards. It does not use the `regexp` package of the standard library, has
 no cgo and no dependencies outside the standard library.
 
-**There is nothing to use yet.** The repository holds the plan, the requirements and the project skeleton; the
-engine is not written. This page is kept in the layout it will have, so that it can be filled in stage by stage.
+**Not released, and not complete.** Both flavours compile and match, but back-references are not matched yet,
+nothing has been tagged and the API may still change. This page is kept in the layout it will have, so that it
+can be filled in stage by stage.
 
 There is no comparison table yet. Nothing has been measured, and a number without a public input and a described
 method does not go into this page. The table arrives with the first release
@@ -39,30 +40,56 @@ tables, the character categories still come from the `unicode` package of Go and
 
 | Path | What |
 |---|---|
-| `regex/` | the public package (empty so far) |
-| `internal/` | the core: character sets, expression tree, compiler, matcher; project-wide tests |
+| `regex/` | the public package |
+| `internal/` | the flavour parser, Unicode tables, and the core: character sets, expression tree, compiler, matcher; project-wide tests |
+| `tools/` | separate modules: `fetch` downloads and verifies the test data of `testdata/sources.json`, `gentables` generates the Unicode block and XML name tables |
+| `testdata/` | the manifest of fetched files and the list of known failures of the QT3 test set |
 | `requirements/` | the requirements, each with an identifier that tests refer to |
 | `docs/adr/` | decisions; `0001` is the scope and the criteria of the first release |
 | `docs/` | plan, provenance, error codes, test log, changelog |
 
 ## Usage
 
-No API yet. The shape it will take is in
-[docs/adr/0001-scope-and-acceptance.md](docs/adr/0001-scope-and-acceptance.md), point 9.
+```go
+re, err := regex.CompileXPath(`(\d{4})-(\d{2})`, regex.Flags{})
+if err != nil {
+	var e *regex.Error
+	if errors.As(err, &e) {
+		// e.Code is fixed ("syntax", "too-large", ...); e.Offset points into the pattern
+	}
+	return err
+}
+matches, err := re.FindAll("from 2026-11 to 2026-12")
+// [[5 12 5 9 10 12] [16 23 16 20 21 23]]: byte offsets of the match and of each group
+
+xsd, err := regex.CompileXSD(`[A-Z]{2}\d{10}`, regex.XSDOptions{})
+ok, err := xsd.MatchString("PL1234567890") // an XSD expression matches the whole input
+```
+
+Matching returns an error only with the code `budget`: an expression with very large counted repetitions may
+need more work on a given input than the limits allow, and the library then says so instead of answering
+([docs/errors.md](docs/errors.md)). `WithLimits` changes the limits. Replacing and splitting are left to the
+caller, on top of `FindAll`.
 
 ## Status
 
-Stage 1 of 5 (2026-12-14): the matching core without back-references exists as internal packages and is
-tested against Go's `regexp` on random expression trees; where the two differ on purpose is listed in
-[docs/differences.md](docs/differences.md). There are no flavour parsers and no public API yet, so the
-library cannot be used. No release, no fuzzing campaign, no corpus runs; the [test log](docs/test-log.md) is
-empty. The plan is in [docs/roadmap.md](docs/roadmap.md).
+Stage 2 of 5 (2026-12-14), not released. The XPath 3.1 and XSD 1.0 flavours compile to one core that matches
+without backtracking; the core is tested against Go's `regexp` on random expression trees, and where the two
+differ on purpose is listed in [docs/differences.md](docs/differences.md). Of the 1,002 test cases of the W3C
+test set `fn/matches.re.xml` that apply to XPath 3.1, 984 pass on the engine alone; the other 18 need
+back-references, which are parsed and checked but not matched yet (compiling such an expression returns the
+error `back-reference`).  Fuzzing campaigns and
+corpus runs are recorded in the [test log](docs/test-log.md). The plan is in [docs/roadmap.md](docs/roadmap.md).
 
 ## The test corpus
 
-Planned, none of it in the repository yet: the regular expression test sets of the W3C QT3 test suite
-(`fn/matches.re.xml` and four more, fetched by a pinned commit and checksum), the regular expression groups of the
-W3C XML Schema test suite, and differential tests against Go's `regexp` on the syntax both understand.
+The files by other authors are not stored here: `testdata/sources.json` pins each by address and SHA-256, and
+`go -C tools/fetch run . -root ../..` downloads and verifies them ([testdata/README.md](testdata/README.md)).
+Today that is the test set `fn/matches.re.xml` of the W3C QT3 test suite, which the tests run on the engine
+without an XPath processor, and the Unicode and XML files the tables are generated from. Tests moved from
+`goxpath3go` and `goxsdgo` and the differential test against Go's `regexp` need no fetched data. Planned: four
+more QT3 test sets and the regular expression groups of the W3C XML Schema test suite, through the two
+libraries that will use the engine.
 
 ## How the comparison was measured
 

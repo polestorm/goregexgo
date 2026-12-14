@@ -1,0 +1,21 @@
+# Test cases of fn/matches.re.xml (W3C QT3) that apply and fail. Written by
+# GOREGEXGO_UPDATE=1 go test ./regex -run TestQT3MatchesRE; do not edit.
+# test case	reason
+re00617	back-reference
+re00825	back-reference
+re00932	back-reference
+re00933	back-reference
+re00934	back-reference
+re00935	back-reference
+re00936	back-reference
+re00957	back-reference
+re00972	back-reference
+re00973	back-reference
+re00974	back-reference
+re00975	back-reference
+re00976	back-reference
+re00976a	back-reference
+re00976b	back-reference
+re00992	back-reference
+re00993	back-reference
+re00994	back-reference

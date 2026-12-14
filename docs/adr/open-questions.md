@@ -39,11 +39,17 @@ w jego punktach:
 8. **Liczniki bez kopiowania** (ADR 0001, pkt 8): rozstrzygnięte, ADR 0002 przyjęty przez właściciela
    2026-12-14, razem z kontraktem „koszt ponad limit stanów może dać błąd `budget` przy dopasowaniu, a nie
    przy kompilacji”.
-9. **Wartości domyślne limitów i budżetu kroków** (ADR 0001, pkt 6 i 7): dziś tymczasowe (`MaxStates` i
-   `MaxProgram` 262 144, `MaxNesting` 1000, `ExpandLimit` 64, zagnieżdżenie liczników 4). Do zmierzenia na
-   prawdziwych wzorcach (QT3, zestaw XSD) w etapie 2 i zapisania w osobnym ADR.
+9. **Wartości domyślne limitów i budżetu kroków** (ADR 0001, pkt 6 i 7): rozstrzygnięte, [ADR 0003](0003-limits.md)
+   przyjęty przez właściciela 2026-12-14 (`MaxStates` 16 384).
 11. **GitHub Actions nie startuje** (2026-12-14): pierwszy przebieg CI na `df45f2f` nie ruszył, bo konto ma
     nieudaną płatność albo limit wydatków („recent account payments have failed or your spending limit needs
     to be increased”). Do załatwienia przez właściciela w ustawieniach rozliczeń; kod nie jest przyczyną.
 10. **XSD 1.1** (dodatek G): osobny etap po v0.1.0 czy w v0.1.0, jeśli różnice okażą się drobne? Do sprawdzenia
     z tekstem rekomendacji w etapie 2.
+12. **Liczba przypadków `fn/matches.re.xml`**: rozstrzygnięte 2026-12-14 (właściciel: „Zgoda”). Brief i ADR 0001
+    mówiły o 1 012 przypadkach; w przypiętym commicie QT3 plik ma 1 009 (trzy dalsze, `re00369`, `re00461`,
+    `re00981`, są w komentarzach XML), z czego do XPath 3.1 z XSD 1.1 stosują się 1 002 (trzy wymagają XSD 1.0,
+    cztery są tylko dla XQuery). Kryterium 1 brzmi „1 002 z 1 002”.
+13. **Dopasowanie do `(?:…)` w odmianie XSD** (2026-12-14): odmiana XSD 1.0 odrzuca `(?:a)`, liczniki leniwe
+    i `\$` zgodnie z dodatkiem F. Jeśli goxsdgo ma dziś inaczej dla jakiegoś przypadku z zestawu W3C, wyjdzie
+    to w etapie 4.

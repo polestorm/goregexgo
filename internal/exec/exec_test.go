@@ -241,8 +241,8 @@ func TestStateLimit(t *testing.T) {
 	if err == nil || err.Code != CodeBudget {
 		t.Errorf("thread limit: %v", err)
 	}
-	if _, ok, err := New(p, Limits{}).Search(input+"b", 0, -1); !ok || err != nil {
-		t.Errorf("default limits: %v, %v", ok, err)
+	if _, ok, err := New(p, Limits{MaxStates: 1 << 18}).Search(input+"b", 0, -1); !ok || err != nil {
+		t.Errorf("higher limit: %v, %v", ok, err)
 	}
 	_, _, err = New(p, Limits{MaxSteps: 1000}).Search(input, 0, -1)
 	if err == nil || err.Code != CodeBudget {

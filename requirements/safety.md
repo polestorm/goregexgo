@@ -1,6 +1,6 @@
 # Wymagania: bezpieczeństwo
 
-Przegląd szkiców w etapie 1 (2026-12-14).
+Przegląd szkiców w etapie 1 i 2 (2026-12-14).
 
 Status: przyjęte
 
@@ -11,13 +11,13 @@ Status: przyjęte
 | SAFE-005 | Limity zagnieżdżenia drzewa i rozmiaru programu są sprawdzane przed alokacją programu; przekroczenie daje błąd ze stałym kodem. Zero oznacza wartość domyślną, wartość ujemna brak limitu. |
 | SAFE-006 | Kompilacja ma czas i pamięć ograniczone przez limity, także dla liczników zagnieżdżonych: rozmiar po skopiowaniu jest liczony arytmetycznie, bez kopiowania. |
 | SAFE-009 | Limit stanów na jednej pozycji napisu działa tylko dla programu, którego koszt go przekracza; jego przekroczenie i przekroczenie budżetu kroków dają błąd ze stałym kodem, nigdy wynik „nie pasuje” ani zawieszenie. |
+| SAFE-004 | Limity dopasowania podaje wywołujący: liczba stanów na jednej pozycji napisu i łączna liczba kroków jednego wywołania; zero to wartość domyślna, wartość ujemna to brak limitu. |
+| SAFE-007 | Żadne wejście (wzorzec, flagi, napis) nie powoduje paniki; parser, dopasowanie rdzenia i publiczne API mają fuzzery. |
+| SAFE-010 | Limit długości wzorca i zagnieżdżenia grup sprawdza parser odmiany: długość przed budową drzewa, zagnieżdżenie w jej trakcie; przekroczenie daje błąd ze stałym kodem. |
 
 Status: szkic
 
 | Id | Wymaganie |
 |---|---|
 | SAFE-003 | Wyrażenie z odwołaniem wstecznym jest wykonywane z budżetem kroków; wyczerpanie budżetu daje błąd ze stałym kodem, nigdy wynik „nie pasuje”. |
-| SAFE-004 | Budżet podaje wywołujący: zero to wartość domyślna, wartość ujemna to brak budżetu. |
-| SAFE-007 | Żadne wejście (wzorzec, flagi, napis) nie powoduje paniki; parser, kompilacja i dopasowanie mają fuzzery. |
 | SAFE-008 | Wywołujący może odczytać, którym torem wykonuje się wyrażenie. |
-| SAFE-010 | Limit długości wzorca jest sprawdzany przez parser odmiany przed budową drzewa. |

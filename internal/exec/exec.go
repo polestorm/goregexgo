@@ -37,9 +37,9 @@ type Error struct {
 
 func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }
 
-// DefaultMaxStates to domyślny limit stanów na jednej pozycji napisu. Tymczasowy: pytanie 9
-// w docs/adr/open-questions.md.
-const DefaultMaxStates = 1 << 18
+// DefaultMaxStates to domyślny limit stanów na jednej pozycji napisu (docs/adr/0003-limits.md: najgorszy
+// przypadek pracuje do błędu około 1,3 s).
+const DefaultMaxStates = 1 << 14
 
 // Limits ogranicza pracę dopasowania. Zero oznacza wartość domyślną, wartość ujemna brak limitu.
 type Limits struct {

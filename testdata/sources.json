@@ -1,0 +1,35 @@
+{
+  "note": "Files by other authors that tools/fetch downloads into testdata/fetched (not committed). Every address is pinned by a commit or a dated version, and every file by its SHA-256. What each file is used for and its licence: testdata/README.md.",
+  "files": [
+    {
+      "path": "unicode/Blocks-15.0.0.txt",
+      "url": "https://www.unicode.org/Public/15.0.0/ucd/Blocks.txt",
+      "sha256": "529dc5d0f6386d52f2f56e004bbfab48ce2d587eea9d38ba546c4052491bd820",
+      "note": "Unicode Character Database 15.0.0, Blocks.txt: source of internal/unitab/blocks.go"
+    },
+    {
+      "path": "unicode/Blocks-3.1.txt",
+      "url": "https://www.unicode.org/Public/3.1-Update/Blocks-4.txt",
+      "sha256": "00cdecb26876e7576abb724e39fafb78be24c2f34fe59b94deb70e8262f7bba5",
+      "note": "Unicode 3.1 Blocks-4.txt: the block names of XML Schema Part 2, appendix F; source of internal/unitab/blocks.go and xml10.go"
+    },
+    {
+      "path": "w3c/REC-xml-20001006.html",
+      "url": "https://www.w3.org/TR/2000/REC-xml-20001006",
+      "sha256": "e5350fb462ada6babfc43d72263a955bddf78605180457c6e006886f60a89b67",
+      "note": "XML 1.0 Second Edition: appendix B gives the name characters behind \\i and \\c of XSD 1.0; source of internal/unitab/xml10.go"
+    },
+    {
+      "path": "qt3/fn/matches.re.xml",
+      "url": "https://raw.githubusercontent.com/w3c/qt3tests/201a6e466940cdfc727f4babfedcde5332b9f578/fn/matches.re.xml",
+      "sha256": "f4544a43a1e6224e92c2f5c9503a267fb24178a32f5aee2d026d4e4b1868cbbd",
+      "note": "W3C QT3 test suite, regular expression syntax tests of fn:matches (1,009 test cases; three more are commented out)"
+    },
+    {
+      "path": "qt3/fn/matches.xml",
+      "url": "https://raw.githubusercontent.com/w3c/qt3tests/201a6e466940cdfc727f4babfedcde5332b9f578/fn/matches.xml",
+      "sha256": "c18dcf29d39eadd128eb9a9bccd8d4037ca13e4d0d8ac2d50d874b38637727a0",
+      "note": "W3C QT3 test suite, fn:matches"
+    }
+  ]
+}

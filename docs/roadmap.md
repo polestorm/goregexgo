@@ -6,9 +6,9 @@ dopisujemy je z datą, gdy etap 1 pokaże tempo.
 | Etap | Zakres | Wynik | Stan |
 |---|---|---|---|
 | 0 | Szkielet rodziny: `LICENSE`, `NOTICE`, `go.mod`, README (szkic), `docs/`, `requirements/` z testem pokrycia, CI | testy projektu przechodzą | wykonany 2026-12-14; CI nie było jeszcze uruchomione (brak wypchnięcia) |
-| 1 | Rdzeń bez odwołań: drzewo, kompilacja, dopasowanie bez nawrotów, grupy, liczniki (ADR 0002), kotwice, limity i kody | fuzzery kompilacji i dopasowania; test różnicowy z `regexp`; test czasu na wzorcach złośliwych | kod i testy gotowe 2026-12-14 (`internal/charset`, `syntax`, `prog`, `exec`); ADR 0002 przyjęty 2026-12-14; do zamknięcia etapu: ADR z wartościami limitów po pomiarze (pytanie 9), kampania `FuzzMatch` na stacji |
-| 2 | Odmiany XPath 3.1 i XSD 1.0 (parsery przeniesione, dają drzewo), `internal/unitab` | `fn/matches.re.xml` wyłuskany narzędziem z `tools/`; testy przeniesione z obu projektów; fuzzery parserów | — |
-| 3 | Odwołania wsteczne z budżetem kroków, flaga `i` dla odwołań | 23 przypadki QT3 z odwołaniami na poziomie silnika | — |
+| 1 | Rdzeń bez odwołań: drzewo, kompilacja, dopasowanie bez nawrotów, grupy, liczniki (ADR 0002), kotwice, limity i kody | fuzzery kompilacji i dopasowania; test różnicowy z `regexp`; test czasu na wzorcach złośliwych | wykonany 2026-12-14 (`f60c400`); kampania `FuzzMatch` na P16 zlecona 2026-12-14, wynik w `test-log.md` |
+| 2 | Odmiany XPath 3.1 i XSD 1.0 (parsery przeniesione, dają drzewo), `internal/unitab`, publiczny pakiet `regex` | `fn/matches.re.xml` uruchamiany na samym silniku (czytnik kształtów w teście, bez osobnego narzędzia); testy przeniesione z obu projektów; fuzzery parsera i API | wykonany 2026-12-14: 984 z 1 002 przypadków QT3 (18 czeka na odwołania wsteczne), ADR 0003 (limity) przyjęty; kampania fuzzerów parsera i API zlecona po commicie |
+| 3 | Odwołania wsteczne z budżetem kroków, flaga `i` dla odwołań | 18 przypadków QT3 z listy `testdata/qt3-matches-re.known` przechodzi, lista jest pusta | — |
 | 4 | Podłączenie w goxpath3go jako opcja (prośba do jego sesji), potem goxsdgo | pięć zestawów QT3 i zestaw W3C XML Schema na obu wariantach | — |
 | 5 | Porównanie z konkurencją, kampania fuzzingu, v0.1.0 (tag podpisany) | README z tabelą, `docs/methodology.md`, dziennik testów | — |
 

@@ -11,3 +11,9 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
   expression tree, compiler, matching without backtracking with groups, anchors and counted repetition up to
   2147483647 that is not expanded into copies; limits with fixed error codes; differential test and fuzzer
   against Go's `regexp`.
+- 2026-12-14: the two flavours and the public package (stage 2): `regex.CompileXPath` (XPath 3.1 syntax and the
+  flags s, m, i, x, q) and `regex.CompileXSD` (XML Schema 1.0, whole-input matching, name characters of XML 1.0
+  Second or Fifth Edition), `MatchString`, `FindAll` with group positions, `Groups`, `Parent`, `MatchesEmpty`,
+  `WithLimits`, errors as `*regex.Error` with fixed codes. Unicode tables behind `internal/unitab`. The W3C QT3
+  test set `fn/matches.re.xml` runs on the engine alone: 984 of the 1,002 applicable cases pass, the other 18
+  need back-references, which are parsed and checked but not matched yet (`back-reference` error).

@@ -18,6 +18,7 @@ Status: przyjęte
 | CORE-011 | Na wspólnym podzbiorze składni wynik zgadza się z pakietem `regexp` z Go; każda różnica jest opisana w `docs/differences.md`. |
 | CORE-012 | Licznik skompilowany przez kopiowanie ciała i ten sam licznik jako pętla z licznikiem dają te same dopasowania i pozycje grup. |
 | CORE-013 | Pętla, której ciało pasuje do napisu pustego, kończy się: nieobowiązkowe powtórzenie puste nie jest wykonywane, obowiązkowe może być puste (ADR 0002). |
+| CORE-010 | Biblioteka podaje liczbę grup, grupę nadrzędną każdej grupy i odpowiedź, czy wyrażenie pasuje do napisu pustego. |
 
 Status: szkic
 
@@ -25,4 +26,3 @@ Status: szkic
 |---|---|
 | CORE-003 | Oba tory wykonania dają dla wyrażenia bez odwołań wstecznych te same pozycje całości i grup. |
 | CORE-009 | Odwołanie wsteczne pasuje do tego samego ciągu znaków, który ostatnio dopasowała grupa; z flagą `i` bez rozróżniania wielkości liter; grupa, która nie brała udziału, daje napis pusty (F&O 5.6.1.4). |
-| CORE-010 | Biblioteka podaje liczbę grup, grupę nadrzędną każdej grupy i odpowiedź, czy wyrażenie pasuje do napisu pustego. |

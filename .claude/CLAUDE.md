@@ -8,23 +8,25 @@ goregexgo, wpisz do niego założenia, zacznę w osobnej sesji realizować *rege
 `github.com/polestorm/goregexgo`. Wcześniejsze decyzje właściciela (2026-12-14, `../goxpath3go/docs/adr/open-questions.md`
 pkt 8, 12 i 13) są przepisane w `docs/brief.md`.
 
-**Stan (2026-12-14):** ADR 0001 przyjęty, etap 0 zacommitowany (`df45f2f`). **Etap 1 (rdzeń bez odwołań
-wstecznych): kod i testy gotowe, niezacommitowane**: `internal/charset` (zbiory znaków), `internal/syntax`
-(drzewo), `internal/prog` (kompilator, limity), `internal/exec` (tor bez nawrotów, `FindAll`, test różnicowy
-z `regexp`, test czasu liczący kroki, `FuzzMatch`). Publicznego API i parserów odmian nie ma. Do zamknięcia
-etapu 1: wartości limitów po pomiarze (pytanie 9), kampania `FuzzMatch` przez `fuzzboard`. ADR 0002 (liczniki,
-kontrakt czasu) przyjęty 2026-12-14. CI na GitHubie nie startuje z powodu rozliczeń konta
-(pytanie 11). **Następny krok: etap 2** (parsery XPath 3.1 i XSD 1.0 dające drzewo, `internal/unitab`, korpus
-`fn/matches.re.xml`).
+**Stan (2026-12-14):** ADR 0001, 0002 i 0003 (limity) przyjęte; etap 0 (`df45f2f`) i etap 1 (`f60c400`, rdzeń bez odwołań
+wstecznych) zacommitowane i wypchnięte. **Etap 2 zacommitowany i wypchnięty**: `internal/unitab`
+(tablice Unicode i znaków nazw XML, generowane przez `tools/gentables`), `internal/parse` (jeden parser dla
+odmian XPath 3.1 i XSD 1.0, daje drzewo), publiczny pakiet `regex` (`CompileXPath`, `CompileXSD`, `MatchString`,
+`FindAll`, `Groups`, `Parent`, `MatchesEmpty`, `WithLimits`, `*regex.Error`), `tools/fetch` z manifestem
+`testdata/sources.json`, test `TestQT3MatchesRE` (984 z 1 002 przypadków; 18 z odwołaniami wstecznymi na liście
+`testdata/qt3-matches-re.known`), fuzzery `FuzzParse` i `FuzzCompileMatch`. **Czeka na właściciela**: rozliczenia GitHub Actions
+(pytanie 11). Kampanie: `FuzzMatch` na `f60c400` na P16 od 2026-12-14 15:09 (`~/fuzz/goregexgo/goregexgo-f60c400`),
+fuzzery etapu 2 (`FuzzParse`, `FuzzCompileMatch`) zlecone po commicie etapu 2; wyniki do `docs/test-log.md`.
+**Następny krok: etap 3** (odwołania wsteczne z budżetem kroków).
 
-Zacznij od `docs/adr/0001-scope-and-acceptance.md` i `docs/adr/0002-counters.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
+Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md` i `docs/adr/0003-limits.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
 `docs/adr/open-questions.md`; `docs/brief.md` to założenia sprzed ADR 0001.
 
 ## Kryteria gotowości v0.1.0 (skrót ADR 0001)
 
 | # | Kryterium | ROADIE |
 |---|---|---|
-| 1 | `fn/matches.re.xml`: 1 012 z 1 012 na poziomie silnika | R, O |
+| 1 | `fn/matches.re.xml`: 1 002 z 1 002 na poziomie silnika | R, O |
 | 2 | pięć zestawów QT3 w goxpath3go z wariantem goregexgo: 1 343 z 1 343 | R, I |
 | 3 | brak regresji względem wariantu RE2 w goxpath3go i goxsdgo | R |
 | 4 | czas liniowy bez odwołań wstecznych, test na wzorcach złośliwych | E |

@@ -220,6 +220,9 @@ func TestLibraryImports(t *testing.T) {
 			switch {
 			case path == "regexp" || strings.HasPrefix(path, "regexp/"):
 				t.Errorf("%s imports %s: the library must not use the regexp package", f, path)
+			case path == "unicode" && !strings.HasPrefix(f, "internal/unitab/"):
+				// DET-002: tablice Unicode tylko przez internal/unitab
+				t.Errorf("%s imports unicode: Unicode tables are reached through internal/unitab only", f)
 			case path == "C":
 				t.Errorf("%s uses cgo", f)
 			case path == modulePath || strings.HasPrefix(path, modulePath+"/"):

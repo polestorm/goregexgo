@@ -1,0 +1,58 @@
+# ADR 0003: wartości domyślne limitów
+
+Status: **przyjęta** · 2026-12-14 (właściciel: „Zgoda” na propozycję z `MaxStates` 16 384; pytanie 9 w `open-questions.md`)
+
+## Kontekst
+
+ADR 0001 (pkt 6 i 7) i ADR 0002 wprowadziły limity, ale ich wartości były tymczasowe. Etap 2 dał parsery
+i publiczne API, więc wartości można było zmierzyć na całej drodze od wzorca do wyniku.
+
+## Pomiar (2026-12-14, drzewo robocze etapu 2 na `f60c400`)
+
+MacBook Air M4, Go 1.26.6, darwin/arm64, jeden wątek; `GOREGEXGO_MEASURE=1 go test ./regex -run
+TestMeasureStateLimit -v`, najlepszy z 3 przebiegów. Wyrażenie `(a|aa){1,2000000}b` na napisie z 600 000 liter
+`a` ma po n znakach około n stanów, więc pracuje, dopóki nie zadziała limit stanów na pozycję:
+
+| `MaxStates` | Czas do błędu `budget` |
+|---|---|
+| 4 096 | 0,08 s |
+| 8 192 | 0,32 s |
+| 16 384 | 1,33 s |
+| 32 768 | 5,46 s |
+| 65 536 | 22,3 s |
+
+Czas rośnie z kwadratem limitu (praca to około L²/2 kroków). Dla porównania wyrażenie bez liczników `(a|aa)*b`
+na 2 000 000 znaków kończy się w 0,12 s. Dotychczasowa wartość tymczasowa 262 144 oznaczałaby kilka minut pracy
+jednego wywołania, zanim silnik odmówi.
+
+Zestaw `fn/matches.re.xml` (1 002 przypadki dotyczące XPath 3.1) i testy przeniesione z goxsdgo, w tym wyrażenia
+z licznikami do 2 147 483 647, mieszczą się w wartościach poniżej: żaden nie dostaje błędu limitu.
+
+## Decyzja
+
+| Limit | Wartość domyślna | Gdzie | Uzasadnienie |
+|---|---|---|---|
+| długość wzorca | 1 048 576 bajtów | parser | wzorce w schematach i zapytaniach mają do kilku tysięcy znaków; limit chroni tylko przed wejściem wielkości megabajtów |
+| zagnieżdżenie grup | 500 | parser | parser jest rekurencyjny, więc głębokość musi być ograniczona; prawdziwe wzorce mają kilka poziomów |
+| zagnieżdżenie drzewa | 1 000 | kompilator | drzewo ma najwyżej dwa węzły na poziom grupy (grupa i licznik) |
+| rozmiar programu | 262 144 instrukcji | kompilator | liczniki ponad próg kopiowania nie powiększają programu, więc taki rozmiar daje dopiero wzorzec wielkości setek kilobajtów |
+| próg kopiowania licznika (`ExpandLimit`) | 64 kopii | kompilator | ADR 0002 |
+| zagnieżdżenie liczników w stanie wątku | 4 | kompilator | stała, nie limit do ustawienia (ADR 0002) |
+| stany na pozycję (`MaxStates`) | 16 384 | dopasowanie | najgorszy przypadek do błędu około 1,3 s na pomiarze wyżej; wyrażenie bez dużych liczników nigdy go nie osiąga |
+| kroki jednego wywołania (`MaxSteps`) | bez limitu | dopasowanie | tor bez nawrotów ma czas ograniczony przez (długość + 1) × `MaxStates`; budżet kroków dla odwołań wstecznych ustali etap 3 |
+
+Wywołujący zmienia `MaxStates` i `MaxSteps` przez `Regexp.WithLimits`. Limity parsera i kompilatora nie mają
+jeszcze publicznych ustawień; dojdą, gdy odbiorca (goxpath3go, goxsdgo) pokaże taką potrzebę.
+
+## Znane ograniczenie
+
+Prosty licznik z dużym maksimum, np. `.{0,65535}`, na napisie dłuższym niż limit stanów daje dziś błąd `budget`,
+choć odpowiedź dałoby się policzyć tanio: ciało jest jednym znakiem, więc zbiór osiągalnych wartości licznika
+jest przedziałem i mógłby być jednym stanem. To optymalizacja do rozważenia w etapie 5 (pomiar wydajności);
+do tego czasu odbiorca, który spodziewa się takich wzorców, podnosi `MaxStates`.
+
+## Rozstrzygnięcia
+
+1. `MaxStates` wynosi 16 384 (przyjęte 2026-12-14).
+2. `MaxSteps` nie ma wartości domyślnej dla toru bez nawrotów; budżet kroków dla odwołań wstecznych ustali
+   etap 3 (tak czytamy zgodę właściciela na propozycję w jej brzmieniu; interpretacja Claude'a).
