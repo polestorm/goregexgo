@@ -92,6 +92,16 @@ func TestXPathMatch(t *testing.T) {
 		{`^\$\^\{\}$`, "", "$^{}", true},
 		{"", "", "abc", true},
 		{"a|", "", "", true},
+		// odwołania wsteczne (F&O 5.6.1)
+		{`(a)\1`, "", "xaax", true},
+		{`^(\w+) \1$`, "", "hey hey", true},
+		{`^(\w+) \1$`, "", "hey hex", false},
+		{`^(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10$`, "", "abcdefghijj", true},
+		{`^(a)\10$`, "", "aa0", true},
+		{`^(ab)\1$`, "i", "abAB", true},
+		{`^(ab)\1$`, "", "abAB", false},
+		{`^(?:(a)|b)\1c$`, "", "bc", true},
+		{`^((a)|\2)*$`, "", "aa", true},
 		// QT3 cbcl-matches-038: licznik, którego pakiet regexp nie przyjmuje.
 		{"a{2147483647}", "", "aaa", false},
 	} {
@@ -111,10 +121,9 @@ func TestXPathErrors(t *testing.T) {
 		{`\q`, CodeSyntax}, {`\p{IsNoSuchBlock}`, CodeSyntax}, {`\p{Xx}`, CodeSyntax}, {"a{2,1}", CodeSyntax}, {"a{", CodeSyntax},
 		{"a{1", CodeSyntax}, {"{1}", CodeSyntax}, {"a}", CodeSyntax}, {"]", CodeSyntax}, {"(?=a)", CodeSyntax}, {`[\1]`, CodeSyntax},
 		{`\1`, CodeSyntax}, {`(a\1)`, CodeSyntax}, {`(a)\2`, CodeSyntax}, {"[a[b]", CodeSyntax}, {"a\xff", CodeSyntax}, {"a\x00", CodeSyntax},
-		{`(a)\1`, CodeBackReference}, {`(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10`, CodeBackReference},
 		{"a{99999999999999999999}", CodeTooLarge}, {"a{2147483648}", CodeTooLarge},
 		{strings.Repeat("(", 600) + strings.Repeat(")", 600), CodeTooDeep},
-		{"(((((a{5000}){5000}){5000}){5000}){5000})", CodeTooLarge},
+		{"(((((((((a{5000}){5000}){5000}){5000}){5000}){5000}){5000}){5000}){5000})", CodeTooLarge},
 	} {
 		_, err := CompileXPath(tc.pattern, Flags{})
 		if code(err) != tc.code {
@@ -359,6 +368,37 @@ func TestXSDLargeQuantifiers(t *testing.T) {
 }
 
 // Wyrażenie, którego liczniki na danym napisie przekraczają limit stanów, daje błąd, a nie odpowiedź.
+// REQ: SAFE-003, SAFE-008
+func TestBacktracking(t *testing.T) {
+	plain := mustXPath(t, "(a|aa)+b", "")
+	back := mustXPath(t, `(a|aa)+\1b`, "")
+	if plain.Backtracks() || !back.Backtracks() {
+		t.Errorf("Backtracks: %v, %v", plain.Backtracks(), back.Backtracks())
+	}
+	all, err := mustXPath(t, `(\w)\1`, "").FindAll("aabbcdee")
+	if got := fmt.Sprint(all); err != nil || got != "[[0 2 0 1] [2 4 2 3] [6 8 6 7]]" {
+		t.Errorf("FindAll: %s, %v", got, err)
+	}
+	long := strings.Repeat("a", 300)
+	if ok, err := back.MatchString(long + "b"); !ok || err != nil {
+		t.Errorf("input with a match: %v, %v", ok, err)
+	}
+	// Bez dopasowania wyrażenie potrzebuje wykładniczo wielu kroków: kończy się błędem, nie odpowiedzią.
+	ok, err := back.MatchString(long)
+	if ok || code(err) != CodeBudget {
+		t.Errorf("default budget: %v, %v", ok, err)
+	}
+	if _, err := back.WithLimits(Limits{MaxSteps: 2000}).FindAll(long); code(err) != CodeBudget {
+		t.Errorf("small budget: %v", err)
+	}
+	if ok, err := plain.MatchString(long); ok || err != nil {
+		t.Errorf("the same expression without the back-reference: %v, %v", ok, err)
+	}
+	if empty, err := mustXPath(t, `(a*)\1`, "").MatchesEmpty(); !empty || err != nil {
+		t.Errorf("MatchesEmpty: %v, %v", empty, err)
+	}
+}
+
 // REQ: SAFE-004, SAFE-009
 func TestBudgetError(t *testing.T) {
 	re, err := CompileXSD("(a|aa){1,2000000}b", XSDOptions{})
@@ -475,4 +515,44 @@ func TestMeasureStateLimit(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 	t.Logf("(a|aa)*b on 2,000,000 characters, no match: %v", time.Since(start).Round(time.Millisecond))
+}
+
+// TestMeasureStepBudget mierzy, jak długo pracuje tor z nawrotami, zanim wyczerpie domyślny budżet kroków
+// (ADR 0004), oraz tor bez nawrotów na pętlach o pustym ciele.
+// Uruchamiane na życzenie: GOREGEXGO_MEASURE=1 go test ./regex -run TestMeasureStepBudget -v
+func TestMeasureStepBudget(t *testing.T) {
+	if os.Getenv("GOREGEXGO_MEASURE") == "" {
+		t.Skip("set GOREGEXGO_MEASURE=1 to measure")
+	}
+	best := func(f func()) time.Duration {
+		b := time.Duration(0)
+		for range 3 {
+			start := time.Now()
+			f()
+			if d := time.Since(start); b == 0 || d < b {
+				b = d
+			}
+		}
+		return b.Round(time.Millisecond)
+	}
+	for _, pattern := range []string{`(a|aa)+\1b`, `(a*)*\1b`, `(?i)(\w+)\1+$`} {
+		re := mustXPath(t, strings.TrimPrefix(pattern, "(?i)"), map[bool]string{true: "i", false: ""}[strings.HasPrefix(pattern, "(?i)")])
+		input := strings.Repeat("a", 5000) + "c"
+		d := best(func() {
+			if _, err := re.MatchString(input); code(err) != CodeBudget {
+				t.Fatalf("%s: %v", pattern, err)
+			}
+		})
+		t.Logf("%-16s 16,777,216 steps until the budget error: %v (best of 3)", pattern, d)
+	}
+	long := strings.Repeat("a", 1_000_000)
+	for _, pattern := range []string{"(a*)*b", "(a|aa)*b", "((a*)+)+b", "a*b"} {
+		re := mustXPath(t, "^"+pattern, "")
+		d := best(func() {
+			if ok, err := re.MatchString(long); ok || err != nil {
+				t.Fatal(ok, err)
+			}
+		})
+		t.Logf("^%-12s on 1,000,000 characters, no match, without backtracking: %v", pattern, d)
+	}
 }

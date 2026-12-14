@@ -14,9 +14,9 @@ Status: przyjęte
 | XP-003 | Wzorzec niepoprawny daje błąd z kodem `syntax` i pozycją we wzorcu; odbiorca przekłada go na `err:FORX0002`. |
 | XP-004 | Odwołanie wsteczne do grupy, która nie istnieje albo nie jest jeszcze zamknięta, to błąd składni; kolejne cyfry należą do odwołania, dopóki istnieje grupa o takim numerze. |
 | XP-006 | Przypadki `fn/matches.re.xml` z QT3, które dotyczą XPath 3.1 z XSD 1.1, dają oczekiwany wynik na poziomie silnika poza listą `testdata/qt3-matches-re.known`; test pilnuje listy w obie strony (przypadek z listy, który zaczął przechodzić, też jest błędem). |
+| XP-005 | Wszystkie przypadki `fn/matches.re.xml` z QT3, które dotyczą XPath 3.1 z XSD 1.1 (1 002 z 1 009 w przypiętym commicie), dają oczekiwany wynik na poziomie silnika: lista znanych porażek jest pusta. |
 
 Status: szkic
 
 | Id | Wymaganie |
 |---|---|
-| XP-005 | Wszystkie przypadki `fn/matches.re.xml` z QT3, które dotyczą XPath 3.1 z XSD 1.1 (1 002 z 1 009 w przypiętym commicie), dają oczekiwany wynik na poziomie silnika: lista znanych porażek jest pusta. Wymaga odwołań wstecznych (etap 3). |

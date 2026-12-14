@@ -4,8 +4,8 @@ A regular expression engine in pure Go for the regular expressions of XPath 3.1 
 W3C recommendations and the Unicode standards. It does not use the `regexp` package of the standard library, has
 no cgo and no dependencies outside the standard library.
 
-**Not released, and not complete.** Both flavours compile and match, but back-references are not matched yet,
-nothing has been tagged and the API may still change. This page is kept in the layout it will have, so that it
+**Not released.** Both flavours compile and match, including back-references, but nothing has been tagged, the
+engine is not yet connected to the libraries it is written for, and the API may still change. This page is kept in the layout it will have, so that it
 can be filled in stage by stage.
 
 There is no comparison table yet. Nothing has been measured, and a number without a public input and a described
@@ -73,13 +73,15 @@ caller, on top of `FindAll`.
 
 ## Status
 
-Stage 2 of 5 (2026-12-14), not released. The XPath 3.1 and XSD 1.0 flavours compile to one core that matches
-without backtracking; the core is tested against Go's `regexp` on random expression trees, and where the two
-differ on purpose is listed in [docs/differences.md](docs/differences.md). Of the 1,002 test cases of the W3C
-test set `fn/matches.re.xml` that apply to XPath 3.1, 984 pass on the engine alone; the other 18 need
-back-references, which are parsed and checked but not matched yet (compiling such an expression returns the
-error `back-reference`).  Fuzzing campaigns and
-corpus runs are recorded in the [test log](docs/test-log.md). The plan is in [docs/roadmap.md](docs/roadmap.md).
+Stage 3 of 5 (2026-12-14), not released. The XPath 3.1 and XSD 1.0 flavours compile to one program. An
+expression without back-references is matched without backtracking; one with a back-reference is matched by
+backtracking under a budget of steps, and answers with the error `budget` when the budget runs out. All 1,002
+test cases of the W3C test set `fn/matches.re.xml` that apply to XPath 3.1 pass on the engine alone. The core is
+tested against Go's `regexp` on random expression trees ([docs/differences.md](docs/differences.md) lists where
+the two differ on purpose), and the two ways of matching against each other and against a small reference
+interpreter. Not done yet: connecting the engine to `goxpath3go` and `goxsdgo`, the comparison of speed, and the
+release fuzzing. Fuzzing campaigns and corpus runs are recorded in the [test log](docs/test-log.md). The plan is
+in [docs/roadmap.md](docs/roadmap.md).
 
 ## The test corpus
 

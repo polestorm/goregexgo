@@ -7,8 +7,8 @@
 //
 // Semantyka: wygrywa dopasowanie zaczynające się najwcześniej, a wśród nich to o najwyższym pierwszeństwie
 // (pierwsza alternatywa, licznik zachłanny woli kolejne powtórzenie, leniwy wyjście). Ścieżka nie odwiedza
-// tego samego stanu dwa razy na tej samej pozycji: powtórzenie pętli bez licznika, które nie zużyło znaku,
-// jest odrzucane. W pętli z licznikiem obowiązuje ta sama zasada dla powtórzeń nieobowiązkowych (ponad Min).
+// tego samego stanu dwa razy na tej samej pozycji. Pętla, której ciało pasuje do napisu pustego, jest zawsze
+// pętlą z licznikiem: powtórzenie nieobowiązkowe (ponad Min), które nie zużyło znaku, jest odrzucane.
 // Powtórzenie obowiązkowe może być puste. Jeśli ciało pętli pasuje do napisu pustego na każdej pozycji, pozostałe
 // obowiązkowe też uznaje się wtedy za puste i wątek może już tylko wyjść z pętli: zbiór dopasowywanych napisów
 // jest ten sam, a pętla nie liczy pustych powtórzeń po jednym. Jeśli ciało jest puste tylko dzięki kotwicy,
@@ -46,8 +46,9 @@ type Limits struct {
 	// MaxStates ogranicza liczbę stanów (instrukcja i wartości liczników) odwiedzanych na jednej pozycji
 	// napisu. Program, którego Cost mieści się w limicie, nigdy go nie przekroczy.
 	MaxStates int
-	// MaxSteps ogranicza łączną liczbę kroków (odwiedzin stanu). Domyślnie bez limitu: w torze bez nawrotów
-	// liczbę kroków ogranicza już MaxStates razy długość napisu.
+	// MaxSteps ogranicza łączną liczbę kroków jednego wywołania (Search, Full albo całego FindAll). W torze bez
+	// nawrotów domyślnie bez limitu, bo liczbę kroków ogranicza już MaxStates razy długość napisu; w torze
+	// z nawrotami wartość domyślna to DefaultBacktrackSteps.
 	MaxSteps int64
 }
 
@@ -55,15 +56,21 @@ type Limits struct {
 const exitOnly = -1
 
 type thread struct {
-	pc    int32
-	cnt   [prog.MaxCounterDepth]int32 // liczniki pętli
-	begin [prog.MaxCounterDepth]int   // pozycja początku bieżącego powtórzenia; nie należy do stanu
-	caps  []int                       // niezmienne: zapis tworzy kopię
+	pc  int32
+	cnt [prog.MaxCounterDepth]int32 // liczniki pętli
+	// empty to numer najbardziej zewnętrznej pętli z licznikiem, której bieżące powtórzenie niczego jeszcze nie
+	// zużyło (wtedy to samo dotyczy pętli w niej zagnieżdżonych), albo noEmpty. Należy do stanu: od niego
+	// zależy, czy powtórzenie okaże się puste.
+	empty uint8
+	caps  []int // niezmienne: zapis tworzy kopię
 }
 
+const noEmpty = 255
+
 type stateKey struct {
-	pc  int32
-	cnt [prog.MaxCounterDepth]int32
+	pc    int32
+	cnt   [prog.MaxCounterDepth]int32
+	empty uint8
 }
 
 // Machine wykonuje jeden program. Nie jest bezpieczna dla równoczesnych wywołań: każda gorutyna ma własną.
@@ -81,6 +88,9 @@ type Machine struct {
 	states       int                   // stany odwiedzone na bieżącej pozycji
 	peak         int                   // największa liczba stanów na jednej pozycji w ostatnim wywołaniu
 	ncap         int
+
+	bt        *backtracker // tor z nawrotami, gdy program go wymaga
+	keepSteps bool         // FindAll: kroki kolejnych szukań sumują się do jednego budżetu
 }
 
 // New tworzy maszynę dla programu.
@@ -88,6 +98,13 @@ func New(p *prog.Prog, lim Limits) *Machine {
 	m := &Machine{p: p, seen: make([]uint32, len(p.Insts)), maxStates: lim.MaxStates, maxSteps: lim.MaxSteps}
 	if m.maxStates == 0 {
 		m.maxStates = DefaultMaxStates
+	}
+	if p.Backtrack {
+		m.bt = newBacktracker(p)
+		if m.maxSteps == 0 {
+			m.maxSteps = DefaultBacktrackSteps
+		}
+		return m
 	}
 	if p.Counters > 0 {
 		m.seenCnt = map[stateKey]struct{}{}
@@ -133,12 +150,18 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 	p := m.p
 	// Każdy znak zajmuje co najmniej jeden bajt, więc napis krótszy w bajtach niż najkrótsze dopasowanie
 	// w znakach nie pasuje. To rozstrzyga a{2147483647} na krótkim napisie bez żadnej pracy.
+	if !m.keepSteps {
+		m.steps = 0
+	}
 	if from < 0 || from > len(s) || p.MinLen > int64(len(s)-from) {
 		return nil, false, nil
 	}
 	groups = min(groups, p.NumGroups)
+	if m.bt != nil {
+		return m.backtrack(s, from, groups, full)
+	}
 	m.ncap = 2 * (groups + 1)
-	m.steps, m.states, m.peak = 0, 0, 0
+	m.states, m.peak = 0, 0
 	m.clist, m.nlist = m.clist[:0], m.nlist[:0]
 	var matched []int
 	found := false
@@ -154,7 +177,7 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 				}
 				caps[0] = pos
 			}
-			if err := m.add(&m.clist, thread{pc: p.Start, caps: caps}, s, pos); err != nil {
+			if err := m.add(&m.clist, thread{pc: p.Start, caps: caps, empty: noEmpty}, s, pos); err != nil {
 				return nil, false, err
 			}
 		}
@@ -186,7 +209,7 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 			}
 			if c >= 0 && inst.Matches(c) {
 				next := *t
-				next.pc = inst.Out
+				next.pc, next.empty = inst.Out, noEmpty
 				if err := m.add(&m.nlist, next, s, pos+width); err != nil {
 					return nil, false, err
 				}
@@ -219,7 +242,7 @@ func (m *Machine) add(list *[]thread, t thread, s string, pos int) *Error {
 			}
 			m.seen[t.pc] = m.gen
 		} else {
-			key := stateKey{pc: t.pc}
+			key := stateKey{pc: t.pc, empty: t.empty}
 			copy(key.cnt[:inst.Depth], t.cnt[:inst.Depth])
 			if _, dup := m.seenCnt[key]; dup {
 				continue
@@ -268,7 +291,7 @@ func (m *Machine) add(list *[]thread, t thread, s string, pos int) *Error {
 			iterate := n != exitOnly && (inst.Max < 0 || n < inst.Max)
 			leave := n == exitOnly || n >= inst.Min
 			body, exit := t, t
-			body.pc, body.begin[inst.Slot] = inst.Out, pos
+			body.pc, body.empty = inst.Out, min(t.empty, inst.Slot)
 			exit.pc = inst.Arg
 			// Na stos najpierw to, co ma niższe pierwszeństwo.
 			if inst.Lazy {
@@ -288,7 +311,7 @@ func (m *Machine) add(list *[]thread, t thread, s string, pos int) *Error {
 			}
 		case prog.InstCntInc:
 			switch n := t.cnt[inst.Slot]; {
-			case t.begin[inst.Slot] == pos:
+			case t.empty <= inst.Slot:
 				switch {
 				case n >= inst.Min:
 					continue // puste powtórzenie nieobowiązkowe: zamiast niego było wyjście z pętli
@@ -305,6 +328,9 @@ func (m *Machine) add(list *[]thread, t thread, s string, pos int) *Error {
 				// bez górnej granicy liczy się tylko to, czy osiągnięto Min
 			default:
 				t.cnt[inst.Slot] = n + 1
+			}
+			if t.empty >= inst.Slot {
+				t.empty = noEmpty // powtórzenie się skończyło; pętle zewnętrzne coś już zużyły
 			}
 			t.pc = inst.Out
 			m.stack = append(m.stack, t)
@@ -332,6 +358,8 @@ func holds(op syntax.Op, s string, pos int) bool {
 // puste, które styka się z końcem poprzedniego dopasowania, jest pomijane (tak samo liczy pakiet regexp z Go).
 func (m *Machine) FindAll(s string, groups int) ([][]int, *Error) {
 	var all [][]int
+	m.steps, m.keepSteps = 0, true
+	defer func() { m.keepSteps = false }()
 	pos, prevEnd := 0, -1
 	for pos <= len(s) {
 		caps, ok, err := m.Search(s, pos, max(groups, 0))

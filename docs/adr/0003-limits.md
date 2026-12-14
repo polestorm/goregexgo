@@ -37,7 +37,8 @@ z licznikami do 2 147 483 647, mieszczą się w wartościach poniżej: żaden ni
 | zagnieżdżenie drzewa | 1 000 | kompilator | drzewo ma najwyżej dwa węzły na poziom grupy (grupa i licznik) |
 | rozmiar programu | 262 144 instrukcji | kompilator | liczniki ponad próg kopiowania nie powiększają programu, więc taki rozmiar daje dopiero wzorzec wielkości setek kilobajtów |
 | próg kopiowania licznika (`ExpandLimit`) | 64 kopii | kompilator | ADR 0002 |
-| zagnieżdżenie liczników w stanie wątku | 4 | kompilator | stała, nie limit do ustawienia (ADR 0002) |
+| zagnieżdżenie liczników w stanie wątku | 8 (od ADR 0004; wcześniej 4) | kompilator | stała, nie limit do ustawienia (ADR 0002) |
+| kroki wywołania w torze z nawrotami | 16 777 216 | dopasowanie | ADR 0004 |
 | stany na pozycję (`MaxStates`) | 16 384 | dopasowanie | najgorszy przypadek do błędu około 1,3 s na pomiarze wyżej; wyrażenie bez dużych liczników nigdy go nie osiąga |
 | kroki jednego wywołania (`MaxSteps`) | bez limitu | dopasowanie | tor bez nawrotów ma czas ograniczony przez (długość + 1) × `MaxStates`; budżet kroków dla odwołań wstecznych ustali etap 3 |
 
@@ -55,4 +56,8 @@ do tego czasu odbiorca, który spodziewa się takich wzorców, podnosi `MaxState
 
 1. `MaxStates` wynosi 16 384 (przyjęte 2026-12-14).
 2. `MaxSteps` nie ma wartości domyślnej dla toru bez nawrotów; budżet kroków dla odwołań wstecznych ustali
-   etap 3 (tak czytamy zgodę właściciela na propozycję w jej brzmieniu; interpretacja Claude'a).
+   etap 3. Potwierdzone przez właściciela 2026-12-14: „jeśli to bezpieczne i nie zawiesi programu, to może
+   zostać”. Program się nie zawiesi: wywołanie wykonuje najwyżej (długość napisu + 1) × `MaxStates` kroków.
+   Granica jest jednak wysoka: wyrażenie z dużym licznikiem, które trzyma liczbę stanów tuż pod limitem, na
+   napisie z miliona znaków może pracować rzędu minut (szacunek z pomiaru wyżej, około 10⁸ kroków na sekundę;
+   niezmierzone wprost). Odbiorca, który przyjmuje obce wzorce i długie napisy, ustawia `MaxSteps`.

@@ -281,23 +281,26 @@ func check(tree *syntax.Node, input string) string {
 		var r result
 		var ok bool
 		var err *Error
-		if r.search, ok, err = m.Search(input, 0, p.NumGroups); err != nil {
-			// Kontrakt: limit stanów może zadziałać tylko dla programu, którego koszt go przekracza.
+		// Kontrakt: limit stanów może zadziałać tylko dla programu, którego koszt go przekracza.
+		budget := func(err *Error) (result, string) {
 			if err.Code == CodeBudget && p.Cost > DefaultMaxStates {
 				overBudget = true
 				return r, ""
 			}
 			return r, err.Error()
+		}
+		if r.search, ok, err = m.Search(input, 0, p.NumGroups); err != nil {
+			return budget(err)
 		} else if !ok {
 			r.search = nil
 		}
 		if r.full, ok, err = m.Full(input, p.NumGroups); err != nil {
-			return r, err.Error()
+			return budget(err)
 		} else if !ok {
 			r.full = nil
 		}
 		if r.all, err = m.FindAll(input, p.NumGroups); err != nil {
-			return r, err.Error()
+			return budget(err)
 		}
 		if _, yes, _ := m.Search(input, 0, -1); yes != (r.search != nil) {
 			return r, "Search without positions disagrees"

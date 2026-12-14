@@ -43,7 +43,7 @@ w jego punktach:
    przyjęty przez właściciela 2026-12-14 (`MaxStates` 16 384).
 11. **GitHub Actions nie startuje** (2026-12-14): pierwszy przebieg CI na `df45f2f` nie ruszył, bo konto ma
     nieudaną płatność albo limit wydatków („recent account payments have failed or your spending limit needs
-    to be increased”). Do załatwienia przez właściciela w ustawieniach rozliczeń; kod nie jest przyczyną.
+    to be increased”). Kod nie jest przyczyną. Decyzja właściciela z 2026-12-14: darmowe minuty są wyczerpane, **CI jest wstrzymane** (`gh workflow disable test.yml`, plik workflow zostaje bez zmian); sprawdzimy je przy upublicznieniu repozytorium (`gh workflow enable test.yml`). Do tego czasu testy biegną lokalnie, a workflow jest niesprawdzony na Linuksie i Windowsie.
 10. **XSD 1.1** (dodatek G): osobny etap po v0.1.0 czy w v0.1.0, jeśli różnice okażą się drobne? Do sprawdzenia
     z tekstem rekomendacji w etapie 2.
 12. **Liczba przypadków `fn/matches.re.xml`**: rozstrzygnięte 2026-12-14 (właściciel: „Zgoda”). Brief i ADR 0001

@@ -13,13 +13,17 @@ wstecznych) zacommitowane i wypchnięte. **Etap 2 zacommitowany i wypchnięty**:
 (tablice Unicode i znaków nazw XML, generowane przez `tools/gentables`), `internal/parse` (jeden parser dla
 odmian XPath 3.1 i XSD 1.0, daje drzewo), publiczny pakiet `regex` (`CompileXPath`, `CompileXSD`, `MatchString`,
 `FindAll`, `Groups`, `Parent`, `MatchesEmpty`, `WithLimits`, `*regex.Error`), `tools/fetch` z manifestem
-`testdata/sources.json`, test `TestQT3MatchesRE` (984 z 1 002 przypadków; 18 z odwołaniami wstecznymi na liście
-`testdata/qt3-matches-re.known`), fuzzery `FuzzParse` i `FuzzCompileMatch`. **Czeka na właściciela**: rozliczenia GitHub Actions
-(pytanie 11). Kampanie: `FuzzMatch` na `f60c400` na P16 od 2026-12-14 15:09 (`~/fuzz/goregexgo/goregexgo-f60c400`),
-fuzzery etapu 2 (`FuzzParse`, `FuzzCompileMatch`) zlecone po commicie etapu 2; wyniki do `docs/test-log.md`.
-**Następny krok: etap 3** (odwołania wsteczne z budżetem kroków).
+`testdata/sources.json`, test `TestQT3MatchesRE`, fuzzery `FuzzParse` i `FuzzCompileMatch`. ADR 0004 (odwołania wsteczne) przyjęty.
+**Etap 3 zacommitowany i wypchnięty**: instrukcja odwołania w `internal/prog`, tor z nawrotami
+(`internal/exec/backtrack.go`) z budżetem 2²⁴ kroków na wywołanie i limitem stosu, interpreter wzorcowy w testach
+(`ref_test.go`), `TestTracksAgree`, `TestBackreferenceDifferential`, `FuzzTracks`, `Regexp.Backtracks`. QT3:
+1 002 z 1 002. Przy okazji poprawiony tor bez nawrotów (pętle o pustym ciele są zawsze pętlami z licznikiem,
+zagnieżdżenie do 8; ADR 0004, „Uzupełnienie po implementacji”). CI wstrzymane (odstępstwa niżej). Kampanie:
+`FuzzMatch` na `f60c400` na P16 i fuzzery etapu 2 na `aca5ffe` na pgx2 (zlecone 2026-12-14); wyniki do
+`docs/test-log.md`. Fuzzery etapu 3 (`FuzzTracks`, `FuzzMatch`, `FuzzCompileMatch`) zlecone po commicie etapu 3. **Następny krok: etap 4** (podłączenie w goxpath3go
+i goxsdgo: prośby do ich sesji, nie edytujemy ich stąd).
 
-Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md` i `docs/adr/0003-limits.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
+Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`, `docs/adr/0003-limits.md` i `docs/adr/0004-back-references.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
 `docs/adr/open-questions.md`; `docs/brief.md` to założenia sprzed ADR 0001.
 
 ## Kryteria gotowości v0.1.0 (skrót ADR 0001)
@@ -56,4 +60,6 @@ Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md` 
 
 ## Odstępstwa od reguł wspólnych
 
-Brak (na razie).
+- **CI wstrzymane** (decyzja właściciela z 2026-12-14, pytanie 11): workflow `test` jest wyłączony na GitHubie
+  (`gh workflow disable test.yml`), bo darmowe minuty konta są wyczerpane; włączamy i sprawdzamy przy
+  upublicznieniu repozytorium. Nie włączamy go i nie uruchamiamy ręcznie bez prośby właściciela.

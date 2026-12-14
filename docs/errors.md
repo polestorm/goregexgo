@@ -8,10 +8,9 @@ been released yet, so until then the list may still change.
 | Code | Constant | When | Returned by |
 |---|---|---|---|
 | `syntax` | `CodeSyntax` | the text is not a regular expression of the chosen flavour, or is not valid UTF-8 | `CompileXPath`, `CompileXSD` |
-| `too-large` | `CodeTooLarge` | the pattern is longer than the limit, a quantifier exceeds 2147483647, the program would exceed the limit on instructions, or large quantifiers are nested more than four levels deep | `CompileXPath`, `CompileXSD` |
+| `too-large` | `CodeTooLarge` | the pattern is longer than the limit, a quantifier exceeds 2147483647, the program would exceed the limit on instructions, or too many large quantifiers or repetitions of parts that can match the empty string are nested in each other (more than eight; more than 255 in an expression with a back-reference) | `CompileXPath`, `CompileXSD` |
 | `too-deep` | `CodeTooDeep` | groups are nested deeper than the limit | `CompileXPath`, `CompileXSD` |
-| `back-reference` | `CodeBackReference` | the expression is valid and has a back-reference, which this version cannot match; temporary, until stage 3 | `CompileXPath` |
-| `budget` | `CodeBudget` | matching this input needs more states at one position than the limit, or more steps than the caller allowed; the answer is unknown | `MatchString`, `FindAll`, `MatchesEmpty` |
+| `budget` | `CodeBudget` | matching this input needs more states at one position than the limit, more steps than the budget (for an expression with a back-reference: 16,777,216 by default), or more backtracking memory than the limit; the answer is unknown | `MatchString`, `FindAll`, `MatchesEmpty` |
 | `internal` | `CodeInternal` | a defect of the library (a flavour parser produced a tree the core rejects); never expected | `CompileXPath`, `CompileXSD` |
 
 For a processor of XPath: `syntax`, `too-large` and `too-deep` are `err:FORX0002`; a string of flags that

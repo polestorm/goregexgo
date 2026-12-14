@@ -19,14 +19,14 @@ const (
 	// CodeSyntax: the text is not a regular expression of the chosen flavour.
 	CodeSyntax Code = "syntax"
 	// CodeTooLarge: the expression is longer than the limit, a quantifier exceeds 2147483647, the compiled
-	// program would exceed the limit on its size, or large quantifiers are nested more than four levels deep.
+	// program would exceed the limit on its size, or too many large quantifiers or repetitions of parts that
+	// can match the empty string are nested in each other (more than eight without back-references).
 	CodeTooLarge Code = "too-large"
 	// CodeTooDeep: groups are nested deeper than the limit.
 	CodeTooDeep Code = "too-deep"
-	// CodeBackReference: the expression is valid and has a back-reference, which this version does not match.
-	CodeBackReference Code = "back-reference"
-	// CodeBudget: matching this input needs more work than the limits allow. The answer is unknown: it is
-	// neither a match nor a failure to match.
+	// CodeBudget: matching this input needs more work than the limits allow: more states at one position, more
+	// steps, or, for an expression with a back-reference, more memory for backtracking. The answer is unknown:
+	// it is neither a match nor a failure to match.
 	CodeBudget Code = "budget"
 	// CodeInternal: a defect of the library. It should never be returned.
 	CodeInternal Code = "internal"
@@ -101,7 +101,11 @@ type Limits struct {
 	// reaches the default limit; one with them may, and matching then returns an error with [CodeBudget].
 	// Matching takes at most (length of the input + 1) × MaxStates steps.
 	MaxStates int
-	// MaxSteps bounds the total number of steps of one call. The default is no limit.
+	// MaxSteps bounds the total number of steps of one call of MatchString or FindAll (for FindAll: of all its
+	// matches together). For an expression without back-references the default is no limit, because MaxStates
+	// already bounds the work. For an expression with a back-reference, which is matched by backtracking, the
+	// default is 16777216 steps; a negative value removes the bound and with it the guarantee that the call
+	// returns in bounded time.
 	MaxSteps int64
 }
 
@@ -205,6 +209,11 @@ func (re *Regexp) FindAll(s string) ([][]int, error) {
 	all, err := m.FindAll(s, re.prog.NumGroups)
 	return all, wrap(err)
 }
+
+// Backtracks reports whether the expression is matched by backtracking under a step budget, which is the case
+// exactly when it has a back-reference. Every other expression is matched without backtracking, in time linear
+// in the length of the input.
+func (re *Regexp) Backtracks() bool { return re.prog.Backtrack }
 
 // Groups returns the number of capturing groups.
 func (re *Regexp) Groups() int { return re.prog.NumGroups }

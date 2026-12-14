@@ -14,10 +14,10 @@ Status: przyjęte
 | SAFE-004 | Limity dopasowania podaje wywołujący: liczba stanów na jednej pozycji napisu i łączna liczba kroków jednego wywołania; zero to wartość domyślna, wartość ujemna to brak limitu. |
 | SAFE-007 | Żadne wejście (wzorzec, flagi, napis) nie powoduje paniki; parser, dopasowanie rdzenia i publiczne API mają fuzzery. |
 | SAFE-010 | Limit długości wzorca i zagnieżdżenia grup sprawdza parser odmiany: długość przed budową drzewa, zagnieżdżenie w jej trakcie; przekroczenie daje błąd ze stałym kodem. |
+| SAFE-003 | Wyrażenie z odwołaniem wstecznym jest wykonywane torem z nawrotami pod budżetem kroków jednego wywołania (dla `FindAll`: wszystkich dopasowań razem) i limitem pamięci stosu nawrotów; wyczerpanie daje błąd ze stałym kodem, nigdy wynik „nie pasuje” (ADR 0004). |
+| SAFE-008 | Wywołujący może odczytać, którym torem wykonuje się wyrażenie. |
 
 Status: szkic
 
 | Id | Wymaganie |
 |---|---|
-| SAFE-003 | Wyrażenie z odwołaniem wstecznym jest wykonywane z budżetem kroków; wyczerpanie budżetu daje błąd ze stałym kodem, nigdy wynik „nie pasuje”. |
-| SAFE-008 | Wywołujący może odczytać, którym torem wykonuje się wyrażenie. |

@@ -28,8 +28,6 @@ const (
 	CodeTooLarge Code = "too-large"
 	// CodeTooDeep: drzewo jest zagnieżdżone głębiej niż limit.
 	CodeTooDeep Code = "too-deep"
-	// CodeBackReference: wyrażenie ma odwołanie wsteczne, a tor z nawrotami jeszcze nie istnieje (etap 3).
-	CodeBackReference Code = "back-reference"
 	// CodeInvalidTree: drzewo nie spełnia warunków rdzenia (błąd parsera odmiany, nie użytkownika).
 	CodeInvalidTree Code = "invalid-tree"
 )
@@ -49,8 +47,12 @@ const (
 	DefaultExpandLimit = 64
 )
 
-// MaxCounterDepth to największe zagnieżdżenie pętli z licznikiem w stanie wątku.
-const MaxCounterDepth = 4
+// MaxCounterDepth to największe zagnieżdżenie pętli z licznikiem w stanie wątku (tor bez nawrotów).
+const MaxCounterDepth = 8
+
+// maxBacktrackCounterDepth to największe zagnieżdżenie pętli z licznikiem w programie dla toru z nawrotami:
+// liczniki nie są tam częścią klucza stanu, więc granicą jest tylko rozmiar pola Slot.
+const maxBacktrackCounterDepth = 255
 
 // Options ustawia limity kompilacji. Zero oznacza wartość domyślną, wartość ujemna brak limitu.
 type Options struct {
@@ -61,6 +63,9 @@ type Options struct {
 	// ExpandLimit to największa liczba instrukcji, jaką wolno wydać na kopie ciała jednego licznika; większe
 	// liczniki dostają pętlę z licznikiem. Wartość ujemna: nigdy nie kopiować.
 	ExpandLimit int
+	// Backtrack wymusza program dla toru z nawrotami także dla drzewa bez odwołań wstecznych (testy zgodności
+	// torów). Drzewo z odwołaniem dostaje taki program zawsze.
+	Backtrack bool
 }
 
 // InstOp to rodzaj instrukcji.
@@ -86,6 +91,9 @@ const (
 	InstCntLoop
 	// InstCntInc: koniec powtórzenia: zwiększ licznik Slot, dalej Out (InstCntLoop).
 	InstCntInc
+	// InstBackref: ciąg znaków ostatnio dopasowany przez grupę Arg (Fold: bez rozróżniania wielkości liter),
+	// dalej Out. Tylko w programie dla toru z nawrotami.
+	InstBackref
 )
 
 // Inst to instrukcja programu.
@@ -95,6 +103,7 @@ type Inst struct {
 	// Free (InstCntInc): ciało pętli pasuje do napisu pustego na każdej pozycji, więc po jednym pustym
 	// powtórzeniu obowiązkowym pozostałe obowiązkowe można uznać za wykonane.
 	Free     bool
+	Fold     bool  // InstBackref
 	Slot     uint8 // numer licznika: głębokość zagnieżdżenia pętli z licznikiem
 	Depth    uint8 // ile liczników należy do stanu wątku w tej instrukcji
 	Out, Arg int32
@@ -120,10 +129,15 @@ type Prog struct {
 	Counters int
 	// Cost ogranicza z góry liczbę stanów (instrukcja i wartości liczników), czyli rozmiar programu, jaki
 	// dałoby skopiowanie wszystkich liczników; czas dopasowania jest O(długość napisu × min(Cost, limit
-	// stanów)). Nasycany na saturated.
+	// stanów)). Do stanu należy też poziom najbardziej zewnętrznej pętli, której bieżące powtórzenie niczego
+	// jeszcze nie zużyło, stąd mnożnik Counters+1. Nasycany na saturated.
 	Cost int64
 	// MinLen to najmniejsza liczba znaków dopasowania (nasycana).
 	MinLen int64
+	// Backtrack: program wykonuje tor z nawrotami (ADR 0004): ma odwołanie wsteczne albo wymuszono to opcją.
+	// Każda pętla, której ciało pasuje do napisu pustego, jest pętlą z licznikiem, więc tor kończy się bez
+	// usuwania powtórzonych stanów.
+	Backtrack bool
 }
 
 const saturated = int64(1) << 62
@@ -162,6 +176,26 @@ type compiler struct {
 	groups  int
 	cdepth  int // największe zagnieżdżenie pętli z licznikiem
 	cdepth0 int // zagnieżdżenie w miejscu, które właśnie wydajemy
+
+	backtrack bool
+	maxRef    int // największy numer grupy w odwołaniu wstecznym
+}
+
+// hasBackref szuka odwołania wstecznego bez rekurencji (drzewo nie jest jeszcze sprawdzone).
+func hasBackref(root *syntax.Node) bool {
+	stack := []*syntax.Node{root}
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if n == nil {
+			continue
+		}
+		if n.Op == syntax.OpBackref {
+			return true
+		}
+		stack = append(stack, n.Sub...)
+	}
+	return false
 }
 
 func limit(v, def int) int {
@@ -180,7 +214,7 @@ func Compile(root *syntax.Node, opts Options) (*Prog, *Error) {
 		MaxProgram:  limit(opts.MaxProgram, DefaultMaxProgram),
 		MaxNesting:  limit(opts.MaxNesting, DefaultMaxNesting),
 		ExpandLimit: opts.ExpandLimit,
-	}, info: map[*syntax.Node]info{}}
+	}, info: map[*syntax.Node]info{}, backtrack: opts.Backtrack || hasBackref(root)}
 	switch {
 	case c.opts.ExpandLimit == 0:
 		c.opts.ExpandLimit = DefaultExpandLimit
@@ -191,6 +225,9 @@ func Compile(root *syntax.Node, opts Options) (*Prog, *Error) {
 	if err != nil {
 		return nil, err
 	}
+	if c.maxRef > c.groups {
+		return nil, &Error{CodeInvalidTree, fmt.Sprintf("a back-reference names group %d of %d", c.maxRef, c.groups)}
+	}
 	if in.size+1 > int64(c.opts.MaxProgram) {
 		return nil, &Error{CodeTooLarge, fmt.Sprintf("the regular expression needs %s instructions, the limit is %d", count(in.size+1), c.opts.MaxProgram)}
 	}
@@ -198,7 +235,7 @@ func Compile(root *syntax.Node, opts Options) (*Prog, *Error) {
 	f := c.emit(root)
 	match := c.inst(InstMatch)
 	c.patch(f.outs, match)
-	return &Prog{Insts: c.insts, Start: f.start, NumGroups: c.groups, Counters: c.cdepth, Cost: satAdd(in.cost, 1), MinLen: in.minLen}, nil
+	return &Prog{Insts: c.insts, Start: f.start, NumGroups: c.groups, Counters: c.cdepth, Cost: satMul(satAdd(in.cost, 1), int64(c.cdepth+1)), MinLen: in.minLen, Backtrack: c.backtrack}, nil
 }
 
 func count(n int64) string {
@@ -229,7 +266,13 @@ func (c *compiler) analyze(n *syntax.Node, depth, cdepth int) (info, *Error) {
 	case syntax.OpBeginText, syntax.OpEndText, syntax.OpBeginLine, syntax.OpEndLine:
 		in = info{size: 1, cost: 1, nullable: true}
 	case syntax.OpBackref:
-		return info{}, &Error{CodeBackReference, "back-references are not supported yet"}
+		if n.Index < 1 || n.Index > c.opts.MaxProgram {
+			return info{}, &Error{CodeInvalidTree, "a back-reference is malformed"}
+		}
+		c.maxRef = max(c.maxRef, n.Index)
+		// Odwołanie może dopasować napis pusty (grupa pusta albo taka, która nie brała udziału), ale nie
+		// wszędzie, więc nie jest „free”.
+		in = info{size: 1, cost: 1, nullable: true}
 	case syntax.OpConcat:
 		in.nullable, in.free = true, true
 		for _, sub := range n.Sub {
@@ -296,7 +339,11 @@ func (c *compiler) analyze(n *syntax.Node, depth, cdepth int) (info, *Error) {
 			in.size, in.cost, in.nullable, in.free = 1, 1, true, true
 		case n.Min == 1 && n.Max == 1:
 			in.size = s.size
-		case n.Min <= 1 && (n.Max == syntax.Unbounded || n.Max == 1):
+		case n.Min == 0 && n.Max == 1:
+			in.size = satAdd(s.size, 1)
+		case n.Min <= 1 && n.Max == syntax.Unbounded && !s.nullable:
+			// Pętla o ciele, które pasuje do napisu pustego, dostaje licznik (niżej) także dla * i +: reguły
+			// pustych powtórzeń są wtedy jedne dla wszystkich pętli i dla obu torów (ADR 0004).
 			in.size = satAdd(s.size, 1)
 		default:
 			// Kopie: n ciał i (m−n) ciał z rozgałęzieniem, albo n ciał i jedno rozgałęzienie.
@@ -305,8 +352,12 @@ func (c *compiler) analyze(n *syntax.Node, depth, cdepth int) (info, *Error) {
 				in.size = copied
 				break
 			}
-			if cdepth == MaxCounterDepth {
-				return info{}, &Error{CodeTooLarge, fmt.Sprintf("large quantifiers are nested more than %d levels deep", MaxCounterDepth)}
+			limit := MaxCounterDepth
+			if c.backtrack {
+				limit = maxBacktrackCounterDepth
+			}
+			if cdepth == limit {
+				return info{}, &Error{CodeTooLarge, fmt.Sprintf("large quantifiers are nested more than %d levels deep", limit)}
 			}
 			if s, err = c.analyze(n.Sub[0], depth+1, cdepth+1); err != nil {
 				return info{}, err
@@ -408,6 +459,10 @@ func (c *compiler) emit(n *syntax.Node) frag {
 		return frag{open, []int32{out(closing)}}
 	case syntax.OpRepeat:
 		return c.emitRepeat(n)
+	case syntax.OpBackref:
+		pc := c.inst(InstBackref)
+		c.insts[pc].Arg, c.insts[pc].Fold = int32(n.Index), n.Fold
+		return frag{pc, []int32{out(pc)}}
 	}
 	pc := c.inst(InstJmp) // OpEmpty i pusta konkatenacja
 	return frag{pc, []int32{out(pc)}}
@@ -436,6 +491,8 @@ func (c *compiler) emitRepeat(n *syntax.Node) frag {
 		g := c.emit(body)
 		c.patch([]int32{toBody}, g.start)
 		return frag{sp, append(g.outs, exit)}
+	case c.info[n].counter:
+		// niżej
 	case n.Min == 0 && n.Max == syntax.Unbounded:
 		sp, toBody, exit := c.split(n.Lazy)
 		g := c.emit(body)

@@ -45,6 +45,8 @@ licznika, i odsyła decyzję tutaj. Dwa fakty wyznaczają pole:
    i różnią się w takich wyrażeniach od pakietu `regexp` (`../differences.md`).
 6. **Zagnieżdżenie pętli z licznikiem: najwyżej 4** (`MaxCounterDepth`). Głębsze daje błąd `too-large`. Liczą
    się tylko liczniki, które nie zostały skopiowane, więc potrzeba pięciu dużych liczników jeden w drugim.
+   **Zmienione 2026-12-14 przez ADR 0004 (uzupełnienie po implementacji): najwyżej 8**, a pętlą z licznikiem
+   jest też każde `*` i `+`, których ciało pasuje do napisu pustego.
 
 ## Rozważone i odrzucone
 

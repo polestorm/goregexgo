@@ -66,9 +66,6 @@ func (c *qt3Case) applies() bool {
 	return true
 }
 
-// errUnsupported: wyrażenie jest poprawne, ale ta wersja silnika go nie wykonuje (odwołania wsteczne).
-var errUnsupported = errors.New("not supported yet")
-
 // errDynamic: błąd FORX0002 (niepoprawne wyrażenie regularne).
 var errDynamic = errors.New("FORX0002")
 
@@ -193,8 +190,6 @@ func compileQT3(pattern, flags string) (*Regexp, error) {
 		return re, nil
 	case CodeSyntax, CodeTooLarge, CodeTooDeep:
 		return nil, fmt.Errorf("%w: %v", errDynamic, err)
-	case CodeBackReference:
-		return nil, fmt.Errorf("%w: %v", errUnsupported, err)
 	}
 	return nil, err
 }
@@ -438,11 +433,7 @@ func TestQT3MatchesRE(t *testing.T) {
 			}
 			continue
 		}
-		reason := "wrong result"
-		if errors.Is(err, errUnsupported) {
-			reason = "back-reference"
-		}
-		failed[c.Name] = reason
+		failed[c.Name] = "wrong result"
 		if _, listed := known[c.Name]; !listed && os.Getenv("GOREGEXGO_UPDATE") == "" {
 			t.Errorf("%s: %s\n\t%s", c.Name, msg, strings.TrimSpace(c.Test))
 		}

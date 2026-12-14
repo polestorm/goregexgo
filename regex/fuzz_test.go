@@ -13,12 +13,13 @@ func FuzzCompileMatch(f *testing.F) {
 		{"", ""}, {"a|b", "xb"}, {`^(a+)(?:b{2,3}?)c$`, "aabbc"}, {`[\p{L}-[\p{Lu}a-c]]+`, "défg"},
 		{`\p{IsGreek}\P{Nd}\i\C.`, "αx_ y"}, {"(a|aa){2,300}b", "aaaaab"}, {"^$", "\n"}, {"a*?", "aaa"},
 		{`(\d*){2,}x`, "12x"}, {"(a*)*", "b"}, {"[a-z--[b]]", "-"}, {`\$\^`, "$^"},
+		{`(a+)\1`, "aaaa"}, {`(a|b)*\1c`, "abbc"}, {`(?:(a)|b)\1`, "b"}, {`(\w)\1`, "aAbb"},
 	} {
 		for bits := uint8(0); bits < 32; bits += 7 {
 			f.Add(seed[0], seed[1], bits)
 		}
 	}
-	limits := Limits{MaxStates: 2000}
+	limits := Limits{MaxStates: 2000, MaxSteps: 200000}
 	f.Fuzz(func(t *testing.T, pattern, input string, bits uint8) {
 		if len(input) > 2000 || len(pattern) > 2000 {
 			return
@@ -27,7 +28,7 @@ func FuzzCompileMatch(f *testing.F) {
 		check := func(re *Regexp, err error, whole bool) {
 			if err != nil {
 				switch code(err) {
-				case CodeSyntax, CodeTooLarge, CodeTooDeep, CodeBackReference:
+				case CodeSyntax, CodeTooLarge, CodeTooDeep:
 				default:
 					t.Fatalf("%q: unexpected error %v", pattern, err)
 				}

@@ -6,13 +6,14 @@
 // x and q; a match may start anywhere in the input. [CompileXSD] reads the syntax of XML Schema Part 2:
 // Datatypes Second Edition, appendix F; such an expression always matches the whole input.
 //
-// Matching never backtracks: all possible ways of matching advance through the input together, so the time is
-// linear in the length of the input for every expression. An expression whose counted repetitions are so large
-// that this work would exceed the limits is not rejected when compiled; matching it returns an error with the
-// code [CodeBudget] if, on the given input, the limit is in fact reached.
+// An expression without back-references is matched without backtracking: all possible ways of matching advance
+// through the input together, so the time is linear in the length of the input. An expression whose counted
+// repetitions are so large that this work would exceed the limits is not rejected when compiled; matching it
+// returns an error with the code [CodeBudget] if, on the given input, the limit is in fact reached.
 //
-// Back-references are parsed and checked, but not matched yet: compiling an expression that has one returns an
-// error with the code [CodeBackReference].
+// An expression with a back-reference (XPath only) cannot be matched that way. It is matched by backtracking
+// under a budget of steps and of memory ([Limits], [Regexp.Backtracks]). When the budget runs out, matching
+// returns an error with the code [CodeBudget]; it never hangs and never answers "no match" for lack of budget.
 //
 // The character categories and case variants come from the unicode package of the Go release in use, so they
 // follow its version of Unicode ([UnicodeVersion]).

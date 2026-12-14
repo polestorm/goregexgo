@@ -99,8 +99,50 @@ func TestInvalidTrees(t *testing.T) {
 	} {
 		wantCode(t, name, tree, Options{}, CodeInvalidTree)
 	}
-	// Odwołania wsteczne dostaną własny tor wykonania w etapie 3.
-	wantCode(t, "back-reference", &syntax.Node{Op: syntax.OpBackref, Index: 1}, Options{}, CodeBackReference)
+	wantCode(t, "back-reference to a missing group", &syntax.Node{Op: syntax.OpBackref, Index: 1}, Options{}, CodeInvalidTree)
+	wantCode(t, "back-reference without a number", syntax.Concat(syntax.Group(1, a), &syntax.Node{Op: syntax.OpBackref}), Options{}, CodeInvalidTree)
+}
+
+// Program dla toru z nawrotami: powstaje dla drzewa z odwołaniem i na życzenie; pętla o ciele, które pasuje
+// do napisu pustego, jest w nim pętlą z licznikiem, a zagnieżdżenie takich pętli nie ma granicy czterech.
+// REQ: CORE-009
+func TestBacktrackProgram(t *testing.T) {
+	ref := &syntax.Node{Op: syntax.OpBackref, Index: 1, Fold: true}
+	p, err := Compile(syntax.Concat(syntax.Group(1, a), ref), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, inst := range p.Insts {
+		if inst.Op == InstBackref && inst.Arg == 1 && inst.Fold {
+			found = true
+		}
+	}
+	if !p.Backtrack || !found {
+		t.Errorf("program of a back-reference: Backtrack %v, instruction found %v", p.Backtrack, found)
+	}
+	star := func(n *syntax.Node) *syntax.Node { return syntax.Repeat(n, 0, syntax.Unbounded, false) }
+	nested := star(star(star(star(star(star(a))))))
+	plain, err := Compile(nested, Options{})
+	if err != nil || plain.Backtrack || plain.Counters != 5 {
+		t.Errorf("plain program: Backtrack %v, counters %d, %v", plain.Backtrack, plain.Counters, err)
+	}
+	forced, err := Compile(nested, Options{Backtrack: true})
+	if err != nil || !forced.Backtrack || forced.Counters != 5 || len(forced.Insts) != len(plain.Insts) {
+		t.Errorf("forced program: counters %d, %v", forced.Counters, err)
+	}
+	// Tor bez nawrotów trzyma liczniki w stanie wątku, więc ma granicę zagnieżdżenia; tor z nawrotami nie.
+	deep := a
+	for range MaxCounterDepth + 2 {
+		deep = star(deep)
+	}
+	wantCode(t, "nested empty loops", deep, Options{}, CodeTooLarge)
+	if _, err := Compile(deep, Options{Backtrack: true}); err != nil {
+		t.Errorf("nested empty loops for the backtracking track: %v", err)
+	}
+	if simple, _ := Compile(star(a), Options{Backtrack: true}); simple.Counters != 0 {
+		t.Errorf("a loop that always consumes got a counter")
+	}
 }
 
 func TestProgramFacts(t *testing.T) {

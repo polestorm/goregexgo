@@ -170,6 +170,9 @@ type generator struct {
 	rnd      source
 	groups   int
 	maxCount int
+	// refs: drzewa mają odwołania wsteczne (także do grupy jeszcze otwartej albo takiej, która nie weźmie
+	// udziału w dopasowaniu), a napisy wielkie litery.
+	refs bool
 }
 
 // source podaje kolejne wybory generatora: losowe w teście różnicowym, z bajtów wejścia w fuzzerze.
@@ -213,6 +216,9 @@ func (g *generator) node(depth int) *syntax.Node {
 	case k == 6:
 		return &syntax.Node{Op: syntax.OpEmpty}
 	case k == 7:
+		if g.refs && g.groups > 0 && g.rnd.Intn(2) == 0 {
+			return &syntax.Node{Op: syntax.OpBackref, Index: 1 + g.rnd.Intn(g.groups), Fold: g.rnd.Intn(3) == 0}
+		}
 		return &syntax.Node{Op: []syntax.Op{syntax.OpBeginText, syntax.OpEndText, syntax.OpBeginLine, syntax.OpEndLine}[g.rnd.Intn(4)]}
 	case k < 12:
 		sub := make([]*syntax.Node, 2+g.rnd.Intn(3))
@@ -254,7 +260,11 @@ func (g *generator) node(depth int) *syntax.Node {
 func (g *generator) input() string {
 	var b strings.Builder
 	for range g.rnd.Intn(9) {
-		b.WriteRune(alphabet[g.rnd.Intn(len(alphabet))])
+		c := alphabet[g.rnd.Intn(len(alphabet))]
+		if g.refs && c < 'd' && c >= 'a' && g.rnd.Intn(4) == 0 {
+			c -= 'a' - 'A'
+		}
+		b.WriteRune(c)
 	}
 	return b.String()
 }
