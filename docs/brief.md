@@ -93,8 +93,8 @@ gorszy tam, gdzie RE2 działa.
 - **QT3** (`w3c/qt3tests`, commit `201a6e4`, przypięty w `../goxpath3go/testdata/qt3/manifest.tsv`): zestawy
   `fn/matches.xml`, `fn/matches.re.xml`, `fn/replace.xml`, `fn/tokenize.xml`, `fn/analyze-string.xml`, razem
   1 343 przypadki uruchamiane przez goxpath3go, z czego 1 317 przechodzi na wariancie RE2 (2026-12-14, commit
-  `c325490`). Cel: wszystkie, także 26 dziś nieprzechodzących. `fn/matches.re.xml` to ok. tysiąca wzorców
-  z oczekiwanymi wynikami, dobry korpus samego silnika (do sprawdzenia, jak je wyłuskać bez silnika XPath).
+  `c325490`). Cel: wszystkie, także 26 dziś nieprzechodzących. `fn/matches.re.xml` to 1 012 przypadków (wzorce
+  z oczekiwanymi wynikami), dobry korpus samego silnika (do sprawdzenia, jak je wyłuskać bez silnika XPath).
 - **Zestaw W3C XML Schema** (grupa MS-Regex i inne), którego używa goxsdgo: korpus odmiany XSD.
 - **`regexp` z Go jako czarna skrzynka**: test różnicowy na wspólnym podzbiorze składni.
 - Pomiar szybkości i pamięci względem `regexp` z Go i innych silników w Go (lista kandydatów do ustalenia przy
