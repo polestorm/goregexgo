@@ -389,11 +389,15 @@ func TestBacktracking(t *testing.T) {
 		t.Errorf("input with a match: %v, %v", ok, err)
 	}
 	// Bez dopasowania wyrażenie potrzebuje wykładniczo wielu kroków: kończy się błędem, nie odpowiedzią.
-	ok, err := back.MatchString(long)
+	// Litera b na początku, bo napis bez żadnego b jest rozstrzygany od razu (znak wymagany).
+	ok, err := back.MatchString("b" + long)
 	if ok || code(err) != CodeBudget {
 		t.Errorf("default budget: %v, %v", ok, err)
 	}
-	if _, err := back.WithLimits(Limits{MaxSteps: 2000}).FindAll(long); code(err) != CodeBudget {
+	if ok, steps, err := back.MatchStringSteps(long, 0); ok || err != nil || steps != int64(len(long)) {
+		t.Errorf("no b in the input: %v, %d steps, %v", ok, steps, err)
+	}
+	if _, err := back.WithLimits(Limits{MaxSteps: 2000}).FindAll("b" + long); code(err) != CodeBudget {
 		t.Errorf("small budget: %v", err)
 	}
 	if ok, err := plain.MatchString(long); ok || err != nil {
@@ -460,7 +464,7 @@ func TestDefaultStepBudget(t *testing.T) {
 		return
 	}
 	heavy := mustXPath(t, "(a?){500}a{500}b", "")
-	input := strings.Repeat("a", 100000)
+	input := "b" + strings.Repeat("a", 100000) // b na początku: inaczej odpowiada brak znaku wymaganego
 	ok, steps, err := heavy.MatchStringSteps(input, 0)
 	if want := int64(1<<26 + 32*len(input)); ok || code(err) != CodeBudget || steps < want || steps > want+1 {
 		t.Errorf("heavy expression: %v, %d steps, %v", ok, steps, err)
@@ -498,14 +502,15 @@ func TestNestingLimit(t *testing.T) {
 
 // REQ: SAFE-004, SAFE-009
 func TestBudgetError(t *testing.T) {
-	re, err := CompileXSD("(a|aa){1,2000000}b", XSDOptions{})
+	// Licznik dokładny: wątki z różnymi wartościami poniżej 12000 są różnymi stanami.
+	re, err := CompileXSD("(a|aa){12000}|aab", XSDOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := re.MatchString("aab"); !ok || err != nil {
 		t.Errorf("short input: %v, %v", ok, err)
 	}
-	// Po n znakach wyrażenie ma około n stanów; limit 5000 stanów kończy pracę po kilku tysiącach znaków.
+	// Po n znakach wyrażenie ma około n/2 stanów; limit 5000 stanów kończy pracę po kilkunastu tysiącach znaków.
 	long := strings.Repeat("a", 20000)
 	limited := re.WithLimits(Limits{MaxStates: 5000})
 	ok, err := limited.MatchString(long)
@@ -520,6 +525,15 @@ func TestBudgetError(t *testing.T) {
 	}
 	if _, err := re.WithLimits(Limits{MaxSteps: 100}).MatchString(long); code(err) != CodeBudget {
 		t.Errorf("step budget: %v", err)
+	}
+	// Licznik z przedziałem: wątek z najmniejszą wartością zastępuje pozostałe, więc stanów jest kilka.
+	ranged, _ := CompileXSD("(a|aa){1,2000000}b", XSDOptions{})
+	small := ranged.WithLimits(Limits{MaxStates: 64})
+	if ok, err := small.MatchString(long); ok || err != nil {
+		t.Errorf("ranged counter, no match: %v, %v", ok, err)
+	}
+	if ok, err := small.MatchString(long + "b"); !ok || err != nil {
+		t.Errorf("ranged counter, match: %v, %v", ok, err)
 	}
 	// Wyrażenie bez dużych liczników mieści się w każdym rozsądnym limicie stanów.
 	plain, _ := CompileXSD("(a|aa)*b", XSDOptions{})
@@ -586,7 +600,8 @@ func TestMeasureStateLimit(t *testing.T) {
 	if os.Getenv("GOREGEXGO_MEASURE") == "" {
 		t.Skip("set GOREGEXGO_MEASURE=1 to measure")
 	}
-	re, err := CompileXSD("(a|aa){1,2000000}b", XSDOptions{})
+	// Licznik dokładny: wątki z różnymi wartościami poniżej 12000 są różnymi stanami.
+	re, err := CompileXSD("(a|aa){12000}|aab", XSDOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

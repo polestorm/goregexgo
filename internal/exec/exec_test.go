@@ -233,10 +233,10 @@ func TestFindAll(t *testing.T) {
 
 // REQ: SAFE-009
 func TestStateLimit(t *testing.T) {
-	// (a|aa){1,100000} po n znakach ma wątki z licznikami od n/2 do n.
-	tree := cat(rep(alt(lit("a"), lit("aa")), 1, 100000), lit("b"))
+	// (a|aa){2000} po n znakach ma wątki z licznikami od n/2 do n; poniżej 2000 to różne stany.
+	tree := cat(rep(alt(lit("a"), lit("aa")), 2000, 2000), lit("b"))
 	p := compile(t, tree, prog.Options{})
-	input := strings.Repeat("a", 3000)
+	input := "b" + strings.Repeat("a", 3000) // b na początku: inaczej odpowiada brak znaku wymaganego
 	_, _, err := New(p, Limits{MaxStates: 500}).Search(input, 0, -1)
 	if err == nil || err.Code != CodeBudget {
 		t.Errorf("thread limit: %v", err)
@@ -317,6 +317,25 @@ func check(tree *syntax.Node, input string) string {
 		}
 		if int64(m.Peak()) > p.Cost {
 			return r, fmt.Sprintf("%d states at one position, the cost of the program is %d", m.Peak(), p.Cost)
+		}
+		// Ten sam program bez automatu: pytanie bez pozycji idzie wtedy torem bez nawrotów, z usuwaniem
+		// wątków zdominowanych i ze zbiorami liczników. Także na dłuższym napisie, żeby liczniki rosły.
+		plain := *p
+		plain.Classes = nil
+		nm := New(&plain, Limits{})
+		for _, in := range []string{input, input + input + input} {
+			for from := 0; from <= len(in) && from < 4; from++ {
+				_, want, e1 := m.Search(in, from, 0)
+				_, got, e2 := nm.Search(in, from, -1)
+				if e1 == nil && e2 == nil && got != want {
+					return r, fmt.Sprintf("Search from %d on %q without positions and without the automaton gives %v", from, in, got)
+				}
+			}
+			_, want, e1 := m.Full(in, 0)
+			_, got, e2 := nm.Full(in, -1)
+			if e1 == nil && e2 == nil && got != want {
+				return r, fmt.Sprintf("Full on %q without positions and without the automaton gives %v", in, got)
+			}
 		}
 		return r, ""
 	}
@@ -462,4 +481,101 @@ func FuzzMatch(f *testing.F) {
 			t.Errorf("%s on %q: %s", re2(tree), input, msg)
 		}
 	})
+}
+
+// Napis bez znaku, bez którego dopasowania nie ma, jest rozstrzygany bez uruchamiania toru: krok za bajt.
+// REQ: CORE-015
+func TestRequiredCharacter(t *testing.T) {
+	a := lit("a")
+	input := strings.Repeat("a", 100000)
+	for name, tree := range map[string]*syntax.Node{
+		"(a*)*b":      cat(star(star(a)), lit("b")),
+		"(a|aa)+b":    cat(plus(alt(a, lit("aa"))), lit("b")),
+		`(a|aa)+\1b`:  cat(plus(group(1, alt(a, lit("aa")))), ref(1), lit("b")),
+		"(a?){40}a*b": cat(rep(opt(a), 40, 40), star(a), lit("b")),
+	} {
+		p := compile(t, tree, prog.Options{})
+		m := New(p, Limits{})
+		for _, groups := range []int{-1, 0} {
+			if _, ok, err := m.Search(input, 0, groups); ok || err != nil || m.Steps() != int64(len(input)) {
+				t.Errorf("%s: %v, %v, %d steps", name, ok, err, m.Steps())
+			}
+			if _, ok, err := m.Search(input, 100, groups); ok || err != nil || m.Steps() != int64(len(input)-100) {
+				t.Errorf("%s from 100: %v, %v, %d steps", name, ok, err, m.Steps())
+			}
+			// Znak jest, ale przed pozycją startu.
+			if _, ok, err := m.Search("b"+input[:50], 1, groups); ok || err != nil || m.Steps() != 50 {
+				t.Errorf("%s after the character: %v, %v, %d steps", name, ok, err, m.Steps())
+			}
+		}
+		// Cały napis: tak samo od 64 bajtów, krótszy jest po prostu czytany.
+		if _, ok, err := m.Full(input, -1); ok || err != nil || m.Steps() != int64(len(input)) {
+			t.Errorf("%s, whole input: %v, %v, %d steps", name, ok, err, m.Steps())
+		}
+		if _, ok, err := m.Full("aab", -1); !ok || err != nil {
+			t.Errorf("%s, whole short input: %v, %v", name, ok, err)
+		}
+		if all, err := m.FindAll(input, 0); len(all) != 0 || err != nil {
+			t.Errorf("%s: FindAll %d, %v", name, len(all), err)
+		}
+		if _, ok, err := m.Search("xaab", 0, -1); !ok || err != nil {
+			t.Errorf("%s with the character: %v, %v", name, ok, err)
+		}
+		// Budżet mniejszy niż napis: błąd, jak przy każdym innym przejściu przez napis.
+		m.SetMaxSteps(1000)
+		if _, _, err := m.Search(input, 0, -1); err == nil || err.Code != CodeBudget || m.Steps() != 1001 {
+			t.Errorf("%s under a budget of 1000: %v, %d steps", name, err, m.Steps())
+		}
+	}
+}
+
+// Pytanie bez pozycji dla dużych liczników: wątek z mniejszym licznikiem zastępuje te z większym, a pętla
+// o ciele jednoznakowym ma jeden wątek na wszystkie wartości licznika. Kroki rosną liniowo z napisem.
+// REQ: CORE-016, SAFE-011
+func TestLargeCounterAnswers(t *testing.T) {
+	r := strings.Repeat
+	x, notA := lit("x"), set('a', 'a')
+	notA.Set = notA.Set.Invert()
+	for _, tt := range []struct {
+		name  string
+		tree  *syntax.Node
+		input string
+		full  bool
+		want  bool
+		steps int64 // największa dozwolona liczba kroków na bajt napisu
+	}{
+		{"([^a]{0,1200}){0,70}, exactly enough", rep(rep(notA, 0, 1200), 0, 70), r("b", 84000), true, true, 16},
+		{"([^a]{0,1200}){0,70}, one too many", rep(rep(notA, 0, 1200), 0, 70), r("b", 84001), true, false, 16},
+		{".{0,65535}b", cat(rep(any, 0, 65535), lit("b")), r("a", 70000) + "cb", false, true, 8},
+		{"q.{0,65535}b, no match", cat(lit("q"), rep(any, 0, 65535), lit("b")), "b" + r("qa", 100000), false, false, 8},
+		{".{0,65535}", rep(any, 0, 65535), r("a", 65535), true, true, 4},
+		{".{0,65535}, one too many", rep(any, 0, 65535), r("a", 65536), true, false, 4},
+		{"x{3000}", rep(x, 3000, 3000), r("x", 100000), false, true, 4},
+		{"yx{3000}y, no match", cat(lit("y"), rep(x, 3000, 3000), lit("y")), "y" + r("x", 100000), false, false, 4},
+		{"yx{3000,}y", cat(lit("y"), rep(x, 3000, syntax.Unbounded), lit("y")), "y" + r("x", 50000) + "y", false, true, 4},
+		{"yx{3000,4000}y, too many", cat(lit("y"), rep(x, 3000, 4000), lit("y")), "y" + r("x", 4001) + "y" + r("x", 2999) + "y", false, false, 4},
+		{"yx{3000,4000}y", cat(lit("y"), rep(x, 3000, 4000), lit("y")), "y" + r("x", 4001) + "y" + r("x", 3000) + "y", false, true, 4},
+		{"(a|aa){1,100000}", rep(alt(lit("a"), lit("aa")), 1, 100000), r("a", 100000), true, true, 16},
+		{"(a{1,5000}|b){1,5000}", rep(alt(rep(lit("a"), 1, 5000), lit("b")), 1, 5000), r("ab", 2500), true, true, 16},
+		{"((a|b){0,3000}c){0,3000}", rep(cat(rep(set('a', 'b'), 0, 3000), lit("c")), 0, 3000), r("abc", 3000), true, true, 16},
+	} {
+		p := compile(t, tt.tree, prog.Options{})
+		if p.Classes != nil {
+			t.Errorf("%s: the program has an automaton, the test does not reach the counters", tt.name)
+		}
+		m := New(p, Limits{})
+		var ok bool
+		var err *Error
+		if tt.full {
+			_, ok, err = m.Full(tt.input, -1)
+		} else {
+			_, ok, err = m.Search(tt.input, 0, -1)
+		}
+		if ok != tt.want || err != nil {
+			t.Errorf("%s on %d bytes: %v, %v", tt.name, len(tt.input), ok, err)
+		}
+		if m.Steps() > tt.steps*int64(len(tt.input)) || m.Peak() > 64 {
+			t.Errorf("%s on %d bytes: %d steps, %d states at one position", tt.name, len(tt.input), m.Steps(), m.Peak())
+		}
+	}
 }

@@ -43,3 +43,9 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
   the first recorded result in `docs/bench/`.
 - 2026-12-14: `tools/bench` also measures `grafana/regexp`, `coregex`, `go-re2` and `regexp2`
   (`docs/bench/2026-12-14-candidates.tsv`); the README table compares all five.
+- 2026-12-14: required characters and large counters (ADR 0006). Searching a text that lacks a character every
+  match must contain answers at once, one step for every byte. `MatchString` with a counted repetition too
+  large to copy no longer multiplies states by the values of the counter when the repetition has a range
+  (`.{0,65535}`, `([^a]{0,1200}){0,70}`) or a body of one character (`x{3000}`): such expressions used to end
+  with the error `budget` on long inputs and now answer in linear time. The numbers of steps of these calls
+  change. Matching with positions (`FindAll`) is unchanged.

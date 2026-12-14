@@ -109,7 +109,9 @@ func TestBacktrackBudget(t *testing.T) {
 	if _, ok, err := m.Search(strings.Repeat("a", 12)+"c", 0, 0); !ok || err != nil {
 		t.Errorf("short input: %v, %v", ok, err)
 	}
-	_, ok, err := m.Search(strings.Repeat("a", 200), 0, 0)
+	// Znak c na początku: bez niego odpowiedź daje sam brak znaku wymaganego.
+	long := "c" + strings.Repeat("a", 200)
+	_, ok, err := m.Search(long, 0, 0)
 	if ok || err == nil || err.Code != CodeBudget {
 		t.Fatalf("long input: %v, %v", ok, err)
 	}
@@ -117,7 +119,7 @@ func TestBacktrackBudget(t *testing.T) {
 		t.Errorf("%d steps, the budget is %d", steps, DefaultBacktrackSteps)
 	}
 	small := New(p, Limits{MaxSteps: 1000})
-	if _, _, err := small.Search(strings.Repeat("a", 200), 0, 0); err == nil || small.Steps() > 1400 {
+	if _, _, err := small.Search(long, 0, 0); err == nil || small.Steps() > 1400 {
 		t.Errorf("budget of 1000 steps: %v after %d steps", err, small.Steps())
 	}
 	// Budżet obejmuje całe FindAll, nie każde szukanie osobno.
@@ -135,7 +137,7 @@ func TestBacktrackBudget(t *testing.T) {
 	}
 	// Bez budżetu kroków pracę kończy limit stosu: (.)* zostawia wpisy na każdym znaku.
 	deep := compile(t, cat(star(group(1, any)), ref(1), lit("c")), prog.Options{})
-	if _, _, err := New(deep, Limits{MaxSteps: -1}).Search(strings.Repeat("a", 600000), 0, 0); err == nil || err.Code != CodeBudget {
+	if _, _, err := New(deep, Limits{MaxSteps: -1}).Search("c"+strings.Repeat("a", 600000), 0, 0); err == nil || err.Code != CodeBudget {
 		t.Errorf("stack limit: %v", err)
 	}
 }

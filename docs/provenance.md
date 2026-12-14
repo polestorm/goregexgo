@@ -13,6 +13,14 @@ not read, and which code of our own was moved here.
 - Unicode Technical Standard #18, Unicode Regular Expressions, and the data files of the Unicode Character
   Database;
 - scientific publications on automata and regular expression matching, each cited here when it is first used.
+  - M. De Wulf, L. Doyen, T. A. Henzinger, J.-F. Raskin, "Antichains: A New Algorithm for Checking
+    Universality of Finite Automata", CAV 2006: the idea that a state whose future is contained in the future
+    of another state need not be kept. Used for threads that differ only in a counter (ADR 0006).
+  - L. Turoňová, L. Holík, O. Lengál, O. Saarikivi, M. Veanes, T. Vojnar, "Regex Matching with Counting-Set
+    Automata", OOPSLA 2020: the idea that one thread can carry a set of counter values kept as a queue with a
+    shared offset. Used for loops whose body is one character (ADR 0006). The construction in the code was
+    worked out from the semantics of our own counter loops; the articles were not open while it was written,
+    and the code that accompanies the second one was never read.
 
 Pinned for stage 2 (2026-12-14): the texts above in the editions named; the files that tables are generated
 from and the test sets, each with its address and SHA-256, are in `testdata/sources.json` (Unicode Character

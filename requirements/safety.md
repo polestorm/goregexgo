@@ -16,6 +16,7 @@ Status: przyjęte
 | SAFE-010 | Limit długości wzorca i zagnieżdżenia grup sprawdza parser odmiany: długość przed budową drzewa, zagnieżdżenie w jej trakcie; przekroczenie daje błąd ze stałym kodem. |
 | SAFE-003 | Wyrażenie z odwołaniem wstecznym jest wykonywane torem z nawrotami pod budżetem kroków jednego wywołania (dla `FindAll`: wszystkich dopasowań razem) i limitem pamięci stosu nawrotów; wyczerpanie daje błąd ze stałym kodem, nigdy wynik „nie pasuje” (ADR 0004). |
 | SAFE-008 | Wywołujący może odczytać, którym torem wykonuje się wyrażenie. |
+| SAFE-011 | Pytanie „czy pasuje” dla wyrażenia z dużym licznikiem o przedziale (`x{n,m}`, m większe od n) albo o ciele jednoznakowym nie mnoży stanów przez wartości licznika: liczba kroków rośnie liniowo z długością napisu, bez błędu `budget` (ADR 0006). |
 
 Status: szkic
 

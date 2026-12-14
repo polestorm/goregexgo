@@ -33,7 +33,13 @@ przejść dla `MatchString` (`internal/exec/dfa.go`, klasy znaków w `internal/p
 `regexp` w 29 z 36 pomiarów. Zostaje: duże liczniki
 (słownik stanów), fuzzing kandydata, CI, tag. Etap 5 zacommitowany jako `1fd3de3`; fuzzery (`FuzzMatch`, `FuzzTracks`, `FuzzCompileMatch`, `FuzzParse`, po 24 h rdzenia) zlecone na pgx2: `goregexgo-1fd3de3`. Właściciel upubliczni repozytorium, gdy powiemy, że się nadaje.
 
-Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`, `docs/adr/0003-limits.md`, `docs/adr/0004-back-references.md` i `docs/adr/0005-performance.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
+**Po `1043755`** (porównanie z pięcioma silnikami, ADR 0005 przyjęty): w drzewie roboczym ADR 0006 (proponowany):
+znak wymagany (`internal/prog/required.go`), dominacja stanów z licznikami i zbiory liczników w pytaniu „czy
+pasuje” (`internal/exec/exec.go`: `visited`, `stepSet`; `statetab.go`). Przypadki `budget` z goxsdgo odpowiadają
+teraz liniowo; `FindAll` z dużym licznikiem bez zmian. Po commicie: powtórzyć pomiar `tools/bench` na commicie
+i zlecić fuzzing; sesje XPATH3 i XSD powinny zmierzyć jeszcze raz (kroki się zmieniają).
+
+Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`, `docs/adr/0003-limits.md`, `docs/adr/0004-back-references.md`, `docs/adr/0005-performance.md` i `docs/adr/0006-required-character-and-large-counters.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
 `docs/adr/open-questions.md`; `docs/brief.md` to założenia sprzed ADR 0001.
 
 ## Kryteria gotowości v0.1.0 (skrót ADR 0001)

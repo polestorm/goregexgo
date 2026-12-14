@@ -57,13 +57,12 @@ Where it is weaker:
 - finding all matches when they are short and dense (every word of a text) is about a fifth slower than
   `regexp` and half the speed of `coregex`, and compiling an expression that is then used only a few times can
   be up to 1.8 times slower than `regexp`; `regexp2` compiles faster in seven of nine cases, up to 10 times;
-- there is no check for a character the match cannot do without: `coregex` answers `(a*)*b` on a text with
-  no `b` at once, about 1,400 times faster than goregexgo, which reads the text (in linear time);
 - searching a long text for an expression that begins with a class and not with a literal is slower than in
   `go-re2` (up to 1.7 times) and in `coregex` (one workload 30 times);
-- counted repetition too large to be copied (above about 2000 copies) is matched with counters kept in a
-  dictionary of states, which is slow, and when such an expression is searched for anywhere in a long input
-  the answer can be the error `budget` instead of a result;
+- counted repetition too large to be copied (above about 2000 copies) is answered in linear time by
+  `MatchString` when it has a range (`.{0,65535}`) or a body of one character (`x{3000}`); an exact large count
+  of a longer body (`(a|aa){12000}`), and `FindAll` with a large counter searched for anywhere in a long input,
+  can still end with the error `budget` instead of a result;
 - a compiled expression keeps a table of up to 1 MB for each goroutine matching with it at the same time;
 - only two flavours, and no replacing or splitting: `regexp` is a general library, this is not;
 - until the family has its own Unicode tables, the character categories come from the `unicode` package of Go

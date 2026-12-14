@@ -18,6 +18,7 @@ package exec
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/polestorm/goregexgo/internal/prog"
@@ -45,6 +46,9 @@ const (
 	DefaultSteps        = 1 << 26
 	DefaultStepsPerByte = 32
 )
+
+// requiredFullLen: od tej długości napisu dopasowanie całego napisu sprawdza najpierw znaki wymagane.
+const requiredFullLen = 64
 
 // DefaultMaxStates to domyślny limit stanów na jednej pozycji napisu (docs/adr/0003-limits.md: najgorszy
 // przypadek pracuje do błędu około 1,3 s).
@@ -82,6 +86,98 @@ type stateKey struct {
 	empty uint8
 }
 
+// Dominacja stanów z licznikami. Dla pętli x{n,m} o skończonym m dwa wątki w tej samej instrukcji, które różnią
+// się tylko wartością licznika, obie co najmniej n, nie są równorzędne: ten z mniejszą wartością może wszystko
+// to, co drugi (wyjść może każdy, a powtórzeń zostało mu więcej). Wątek zdominowany przez wątek o wyższym
+// pierwszeństwie nie może więc dać zwycięskiego dopasowania i jest odrzucany, tak jak wątek w tym samym stanie.
+// Gdy pytanie brzmi tylko „czy pasuje”, pierwszeństwo nie ma znaczenia i wątek dominujący usuwa zdominowane
+// także wtedy, gdy przyszedł po nich. Dzięki temu .{0,65535} szukane w długim napisie ma na pozycji jeden wątek,
+// a nie tyle, ile jest możliwych początków.
+//
+// freeMark w kluczu stanu zastępuje wartość licznika, która podlega dominacji; cntInfo mówi, które liczniki
+// instrukcji mają skończoną górną granicę i od jakiej wartości wolno z pętli wyjść.
+const freeMark = -2
+
+type cntInfo struct {
+	bounded uint8 // bit s: pętla licznika s ma skończone Max
+	min     [prog.MaxCounterDepth]int32
+}
+
+// domCap to największa liczba wzajemnie nieporównywalnych wektorów liczników pamiętanych dla jednego klucza;
+// kolejne są pamiętane dokładnie (bez dominacji). Przy jednym liczniku podlegającym dominacji wystarcza jeden.
+const domCap = 4
+
+type domEntry struct {
+	n   int
+	vec [domCap][prog.MaxCounterDepth]int32
+	at  [domCap]int32 // numer wątku na liście albo -1, gdy stan nie czeka na znak
+}
+
+// counterInfo wylicza cntInfo każdej instrukcji. Kompilator wydaje pętlę z licznikiem jako ciąg CntInit,
+// CntLoop, ciało, CntInc, więc pętle otaczające instrukcję daje stos prowadzony wzdłuż programu.
+func counterInfo(p *prog.Prog) []cntInfo {
+	info := make([]cntInfo, len(p.Insts))
+	var stack []int32
+	for pc := range p.Insts {
+		in := &p.Insts[pc]
+		if in.Op == prog.InstCntLoop {
+			stack = append(stack, int32(pc))
+		}
+		ci := &info[pc]
+		for slot, loop := range stack[:min(len(stack), int(in.Depth))] {
+			l := &p.Insts[loop]
+			if l.Max >= 0 {
+				ci.bounded |= 1 << slot
+			}
+			ci.min[slot] = l.Min
+		}
+		if in.Op == prog.InstCntInc {
+			stack = stack[:len(stack)-1]
+		}
+	}
+	return info
+}
+
+// Zbiór liczników. Pętla x{n,m}, której ciało to jeden znak i która nie leży w innej pętli z licznikiem, ma
+// w pytaniu „czy pasuje” jeden wątek na wszystkie wartości licznika: kolejkę numerów znaków, na których do pętli
+// wchodzono. Wartość licznika wejścia to liczba znaków od tego wejścia, więc zużycie znaku zwiększa wszystkie
+// naraz bez żadnej pracy; z pętli wolno wyjść, gdy najstarsze wejście ma co najmniej n, a wejście, które
+// osiągnęło m, wypada z przodu kolejki. Z wejść o wartości co najmniej n zostaje najmłodsze (dominacja wyżej).
+// Krok kosztuje więc stałą pracę zamiast pracy na każdą wartość licznika: x{3000} szukane w długim ciągu x.
+// Pozycji grup tak policzyć się nie da (każde wejście miałoby własne), stąd tylko pytanie bez pozycji.
+type counterSet struct {
+	loop    int32 // instrukcja CntLoop
+	entries []int // numery znaków wejść, rosnąco
+	gen     uint32
+}
+
+// counterSets szuka pętli, które mogą mieć zbiór liczników; sets[pc] to numer zbioru dla instrukcji znaku
+// będącej całym ciałem takiej pętli albo -1.
+func counterSets(p *prog.Prog) (at []int32, sets []counterSet) {
+	for pc := range p.Insts {
+		loop := &p.Insts[pc]
+		if loop.Op != prog.InstCntLoop || loop.Depth != 1 {
+			continue
+		}
+		body := &p.Insts[loop.Out]
+		if body.Op != prog.InstChar {
+			continue
+		}
+		if inc := &p.Insts[body.Out]; inc.Op != prog.InstCntInc || inc.Out != int32(pc) {
+			continue
+		}
+		if at == nil {
+			at = make([]int32, len(p.Insts))
+			for i := range at {
+				at[i] = -1
+			}
+		}
+		at[loop.Out] = int32(len(sets))
+		sets = append(sets, counterSet{loop: int32(pc)})
+	}
+	return at, sets
+}
+
 // Machine wykonuje jeden program. Nie jest bezpieczna dla równoczesnych wywołań: każda gorutyna ma własną.
 type Machine struct {
 	p         *prog.Prog
@@ -100,9 +196,19 @@ type Machine struct {
 	flat         []int    // FindAll: pozycje kolejnych dopasowań
 	seen         []uint32 // stany bez liczników: numer pozycji, na której instrukcję odwiedzono
 	gen          uint32
-	seenCnt      map[stateKey]struct{} // stany z licznikami, dla bieżącej pozycji
-	states       int                   // stany odwiedzone na bieżącej pozycji
-	peak         int                   // największa liczba stanów na jednej pozycji w ostatnim wywołaniu
+	seenCnt      stateTab  // stany z licznikami, dla bieżącej pozycji
+	cinfo        []cntInfo // liczniki instrukcji podlegające dominacji
+	dom          stateTab  // klucz stanu z freeMark: numer wpisu w doms, dla bieżącej pozycji
+	doms         []domEntry
+	domEnt       int32 // wpis i miejsce w nim dla stanu właśnie odwiedzonego albo -1
+	domSlot      int
+	yesno        bool    // pytanie bez pozycji: pierwszeństwo wątków nie ma znaczenia
+	setAt        []int32 // zbiory liczników (tylko gdy program nie ma automatu z tablicą przejść)
+	sets         []counterSet
+	useSets      bool // bieżące wywołanie używa zbiorów liczników
+	addIdx       int  // numer znaku, na którym add dopisuje wątki
+	states       int  // stany odwiedzone na bieżącej pozycji
+	peak         int  // największa liczba stanów na jednej pozycji w ostatnim wywołaniu
 	ncap         int
 
 	bt        *backtracker // tor z nawrotami, gdy program go wymaga
@@ -126,7 +232,10 @@ func New(p *prog.Prog, lim Limits) *Machine {
 		return m
 	}
 	if p.Counters > 0 {
-		m.seenCnt = map[stateKey]struct{}{}
+		m.cinfo = counterInfo(p)
+		if p.Classes == nil {
+			m.setAt, m.sets = counterSets(p)
+		}
 	}
 	if p.Classes != nil {
 		m.dfa = newDFA(p)
@@ -185,9 +294,14 @@ func (m *Machine) nextPosition() {
 	if m.gen == 0 { // przepełnienie numeru pozycji: zacznij od nowa
 		clear(m.seen)
 		m.gen = 1
+		for i := range m.sets {
+			m.sets[i].gen = 0
+		}
 	}
-	if len(m.seenCnt) > 0 {
-		clear(m.seenCnt)
+	m.seenCnt.reset()
+	if m.dom.n > 0 {
+		m.dom.reset()
+		m.doms = m.doms[:0]
 	}
 	m.peak = max(m.peak, m.states)
 	m.states = 0
@@ -205,6 +319,22 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 	if from < 0 || from > len(s) || p.MinLen > int64(len(s)-from) {
 		return nil, false, nil
 	}
+	if !full || len(s)-from >= requiredFullLen {
+		// Znak, bez którego dopasowania nie ma: gdy brakuje go w reszcie napisu, odpowiedź jest gotowa. Krok
+		// za każdy bajt, jak przy przeskoku do początku dopasowania. Przy dopasowaniu całego napisu tylko dla
+		// napisów od requiredFullLen bajtów: krótką wartość szybciej jest po prostu przeczytać.
+		for _, r := range p.Required {
+			if strings.Index(s[from:], r) >= 0 {
+				continue
+			}
+			m.steps += int64(len(s) - from)
+			if m.stepLimit > 0 && m.steps > m.stepLimit {
+				m.steps = m.stepLimit + 1
+				return nil, false, &Error{CodeBudget, fmt.Sprintf("matching took more than %d steps", m.stepLimit)}
+			}
+			return nil, false, nil
+		}
+	}
 	groups = min(groups, p.NumGroups)
 	if m.bt != nil {
 		return m.backtrack(s, from, groups, full)
@@ -214,10 +344,16 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 		return nil, ok, err
 	}
 	m.ncap = 2 * (groups + 1)
+	m.yesno = groups < 0
 	if p.Counters == 0 && groups >= 0 {
 		return m.runSlim(s, from, full)
 	}
 	m.states, m.peak = 0, 0
+	m.useSets = m.yesno && m.sets != nil
+	for i := range m.sets {
+		m.sets[i].entries = m.sets[i].entries[:0]
+	}
+	idx := 0 // numer znaku; rośnie z pozycją, a przy przeskoku o liczbę bajtów (żaden wątek wtedy nie żyje)
 	m.clist, m.nlist = m.clist[:0], m.nlist[:0]
 	m.ccaps = m.ccaps[:0]
 	matched := m.matched[:0]
@@ -229,6 +365,7 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 			// Żaden wątek nie żyje: do pozycji, na której dopasowanie może się zacząć. Krok za każdy bajt.
 			if to := p.First.Skip(s, pos); to > pos {
 				m.steps += int64(to - pos)
+				idx += to - pos
 				pos = to
 				m.nextPosition() // inna pozycja: stany odwiedzone na poprzedniej się nie liczą
 			}
@@ -241,6 +378,7 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 			if m.ncap > 0 {
 				m.ccaps[at] = pos
 			}
+			m.addIdx = idx
 			if err := m.add(&m.clist, &m.ccaps, thread{pc: p.Start, cap: int32(at), empty: noEmpty}, s, pos); err != nil {
 				return nil, false, err
 			}
@@ -257,14 +395,29 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 		}
 		m.nextPosition()
 		m.nlist, m.ncaps = m.nlist[:0], m.ncaps[:0]
+		m.addIdx = idx + 1
 		for i := range m.clist {
 			t := &m.clist[i]
+			if t.pc < 0 {
+				continue // wątek usunięty przez dominujący
+			}
 			inst := &p.Insts[t.pc]
+			if m.useSets && m.setAt[t.pc] >= 0 {
+				if err := m.stepSet(t.pc, c, idx, s, pos+width); err != nil {
+					return nil, false, err
+				}
+				continue
+			}
 			if inst.Op == prog.InstMatch {
 				if full && pos != len(s) {
 					continue
 				}
 				found = true
+				if m.yesno {
+					// Pytanie bez pozycji: pierwsze dopasowanie wystarcza, dłuższego nie szukamy.
+					m.matched = matched
+					return matched, true, nil
+				}
 				if m.ncap > 0 {
 					matched = append(matched[:0], m.ccaps[int(t.cap):int(t.cap)+m.ncap]...)
 					matched[1] = pos
@@ -286,6 +439,7 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 			break
 		}
 		pos += width
+		idx++
 	}
 	m.matched = matched
 	if !found {
@@ -308,13 +462,8 @@ func (m *Machine) add(list *[]thread, caps *[]int, t thread, s string, pos int) 
 				continue
 			}
 			m.seen[t.pc] = m.gen
-		} else {
-			key := stateKey{pc: t.pc, empty: t.empty}
-			copy(key.cnt[:inst.Depth], t.cnt[:inst.Depth])
-			if _, dup := m.seenCnt[key]; dup {
-				continue
-			}
-			m.seenCnt[key] = struct{}{}
+		} else if m.visited(*list, &t, int(inst.Depth)) {
+			continue
 		}
 		m.steps++
 		m.states++
@@ -326,6 +475,21 @@ func (m *Machine) add(list *[]thread, caps *[]int, t thread, s string, pos int) 
 		}
 		switch inst.Op {
 		case prog.InstChar, prog.InstMatch:
+			if m.useSets && m.setAt[t.pc] >= 0 {
+				// Wejście do pętli ze zbiorem liczników: licznik jest tu zawsze zerem, bo powtórzenia liczy zbiór.
+				set := &m.sets[m.setAt[t.pc]]
+				if n := len(set.entries); n == 0 || set.entries[n-1] != m.addIdx {
+					set.entries = append(set.entries, m.addIdx)
+				}
+				if set.gen != m.gen {
+					set.gen = m.gen
+					*list = append(*list, thread{pc: t.pc, empty: noEmpty})
+				}
+				continue
+			}
+			if inst.Depth > 0 && m.domEnt >= 0 {
+				m.doms[m.domEnt].at[m.domSlot] = int32(len(*list))
+			}
 			*list = append(*list, t)
 		case prog.InstJmp:
 			t.pc = inst.Out
@@ -404,6 +568,113 @@ func (m *Machine) add(list *[]thread, caps *[]int, t thread, s string, pos int) 
 		}
 	}
 	return nil
+}
+
+// stepSet zużywa znak c (albo koniec napisu, c ujemne) wątkiem zbioru liczników w instrukcji pc: idx to numer
+// zużywanego znaku, next pozycja po nim.
+func (m *Machine) stepSet(pc int32, c rune, idx int, s string, next int) *Error {
+	m.steps++
+	m.states++
+	if m.stepLimit > 0 && m.steps > m.stepLimit {
+		return &Error{CodeBudget, fmt.Sprintf("matching took more than %d steps", m.stepLimit)}
+	}
+	set := &m.sets[m.setAt[pc]]
+	loop := &m.p.Insts[set.loop]
+	q := set.entries
+	live := len(q) // wejścia sprzed tego znaku; ostatnie może być wejściem już dopisanym dla następnej pozycji
+	if live > 0 && q[live-1] == idx+1 {
+		live--
+	}
+	if c < 0 || !m.p.Insts[pc].Matches(c) {
+		set.entries = q[live:]
+		if len(set.entries) > 0 && set.gen != m.gen {
+			set.gen = m.gen
+			m.nlist = append(m.nlist, thread{pc: pc, empty: noEmpty})
+		}
+		return nil
+	}
+	head := 0
+	for live-head >= 2 && idx+1-q[head+1] >= int(loop.Min) {
+		head++ // młodsze wejście też może już wyjść, a powtórzeń zostało mu więcej
+	}
+	leave := false
+	if live > head {
+		v := idx + 1 - q[head]
+		leave = v >= int(loop.Min)
+		if loop.Max >= 0 && v >= int(loop.Max) {
+			head++
+		}
+	}
+	set.entries = q[head:]
+	if leave {
+		// add może dopisać do tego zbioru nowe wejście, dlatego kolejka jest już zapisana.
+		if err := m.add(&m.nlist, &m.ncaps, thread{pc: loop.Arg, empty: noEmpty}, s, next); err != nil {
+			return err
+		}
+	}
+	if len(set.entries) > 0 && set.gen != m.gen {
+		set.gen = m.gen
+		m.nlist = append(m.nlist, thread{pc: pc, empty: noEmpty})
+	}
+	return nil
+}
+
+// visited mówi, czy stan wątku t z licznikami (depth czynnych) był już na tej pozycji odwiedzony albo jest
+// zdominowany przez odwiedzony; jeśli nie, zapisuje go. W pytaniu bez pozycji usuwa z listy wątki, które t
+// dominuje.
+func (m *Machine) visited(list []thread, t *thread, depth int) bool {
+	m.domEnt = -1
+	key := stateKey{pc: t.pc, empty: t.empty}
+	copy(key.cnt[:depth], t.cnt[:depth])
+	ci := &m.cinfo[t.pc]
+	exact := key
+	var free uint8
+	for s := 0; s < depth; s++ {
+		if ci.bounded&(1<<s) != 0 && t.cnt[s] >= ci.min[s] {
+			free |= 1 << s
+			key.cnt[s] = freeMark
+		}
+	}
+	if free != 0 {
+		slot, ok := m.dom.insert(&key)
+		if !ok {
+			slot.val = int32(len(m.doms))
+			m.doms = append(m.doms, domEntry{})
+		}
+		ei := slot.val
+		e := &m.doms[ei]
+		w := 0
+		for i := 0; i < e.n; i++ {
+			le, ge := true, true // wpis ≤ t; t ≤ wpis
+			for s := 0; s < depth; s++ {
+				if free&(1<<s) == 0 {
+					continue
+				}
+				a, b := e.vec[i][s], t.cnt[s]
+				le, ge = le && a <= b, ge && a >= b
+			}
+			if le {
+				return true
+			}
+			if ge && m.yesno {
+				if e.at[i] >= 0 {
+					list[e.at[i]].pc = -1
+				}
+				continue
+			}
+			e.vec[w], e.at[w] = e.vec[i], e.at[i]
+			w++
+		}
+		e.n = w
+		if w < domCap {
+			e.vec[w], e.at[w] = t.cnt, -1
+			e.n++
+			m.domEnt, m.domSlot = ei, w
+			return false
+		}
+	}
+	_, dup := m.seenCnt.insert(&exact)
+	return dup
 }
 
 // holds sprawdza kotwicę na pozycji pos napisu s albo, w domknięciu dla automatu, w kontekście stanu.

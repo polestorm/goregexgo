@@ -217,8 +217,8 @@ func (d *dfa) sortNext() {
 // powtórzenia i liczniki, czyli cały stan wątku toru bez nawrotów, a domknięcie liczy ten sam kod co tam (add).
 func (m *Machine) closeCounters(kernel []int32, ctx uint8, class int) (visits int, matched bool) {
 	d, p := m.dfa, m.p
-	steps, limit, ncap := m.steps, m.stepLimit, m.ncap
-	m.steps, m.stepLimit, m.ncap, m.states = 0, 0, 0, 0
+	steps, limit, ncap, yesno := m.steps, m.stepLimit, m.ncap, m.yesno
+	m.steps, m.stepLimit, m.ncap, m.states, m.yesno = 0, 0, 0, 0, true
 	m.inDFA, m.dfaCtx, m.dfaEOF, m.dfaNL = true, ctx, class == d.nc-1, class == p.Classes.NL
 	list := m.nlist[:0]
 	var err *Error
@@ -236,6 +236,9 @@ func (m *Machine) closeCounters(kernel []int32, ctx uint8, class int) (visits in
 	}
 	for i := range list {
 		t := &list[i]
+		if t.pc < 0 {
+			continue // wątek usunięty przez dominujący
+		}
 		inst := &p.Insts[t.pc]
 		if inst.Op == prog.InstMatch {
 			matched = true
@@ -252,7 +255,7 @@ func (m *Machine) closeCounters(kernel []int32, ctx uint8, class int) (visits in
 		copy(d.next[at+2:], t.cnt[:p.Insts[inst.Out].Depth])
 	}
 	m.nlist = list[:0]
-	m.steps, m.stepLimit, m.ncap, m.inDFA = steps, limit, ncap, false
+	m.steps, m.stepLimit, m.ncap, m.inDFA, m.yesno = steps, limit, ncap, false, yesno
 	return visits, matched
 }
 

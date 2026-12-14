@@ -1,6 +1,7 @@
 package prog
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/polestorm/goregexgo/internal/charset"
@@ -173,6 +174,41 @@ func TestProgramFacts(t *testing.T) {
 		x, y := p.Insts[i], p2.Insts[i]
 		if x.Op != y.Op || x.Out != y.Out || x.Arg != y.Arg || x.Min != y.Min || x.Max != y.Max || x.Depth != y.Depth {
 			t.Errorf("instruction %d differs", i)
+		}
+	}
+}
+
+// Znaki wymagane: konkatenacja je sumuje, alternatywa zostawia wspólne, licznik od zera nie wymaga niczego.
+// REQ: CORE-015
+func TestRequired(t *testing.T) {
+	c := func(r rune) *syntax.Node { return syntax.Char(charset.Of(r)) }
+	b, x, dash := c('b'), c('X'), c('-')
+	ab := syntax.Char(charset.Set{{Lo: 'a', Hi: 'b'}})
+	for _, tt := range []struct {
+		tree *syntax.Node
+		want string
+	}{
+		{a, "a"},
+		{ab, ""},
+		{syntax.Concat(rep(rep(a, 0, syntax.Unbounded), 0, syntax.Unbounded), b), "b"},
+		{syntax.Concat(a, dash, x), "- X a"},
+		{syntax.Alternate(syntax.Concat(a, b), syntax.Concat(b, x)), "b"},
+		{syntax.Alternate(a, b), ""},
+		{syntax.Alternate(a, &syntax.Node{Op: syntax.OpEmpty}), ""},
+		{rep(syntax.Group(1, syntax.Concat(a, b)), 2, 5), "a b"},
+		{rep(a, 0, 5), ""},
+		{rep(a, 0, 0), ""},
+		{syntax.Concat(&syntax.Node{Op: syntax.OpBeginLine}, a, &syntax.Node{Op: syntax.OpEndText}), "a"},
+		{syntax.Concat(syntax.Group(1, a), &syntax.Node{Op: syntax.OpBackref, Index: 1}, b), "a b"},
+		// Najwyżej trzy, najrzadsze: znak spoza ASCII, interpunkcja, wielka litera przed małymi i odstępem.
+		{syntax.Concat(a, b, c(' '), x, dash, c('é')), "é - X"},
+	} {
+		p, err := Compile(tt.tree, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(p.Required, " "); got != tt.want {
+			t.Errorf("required characters: got %q, want %q", got, tt.want)
 		}
 	}
 }

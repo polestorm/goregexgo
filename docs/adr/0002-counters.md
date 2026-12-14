@@ -57,6 +57,8 @@ licznika, i odsyła decyzję tutaj. Dwa fakty wyznaczają pole:
   prawdziwy czas liniowy dla `.*a{100000}`, ale kolejność pierwszeństwa między wejściami a pozostałymi wątkami
   wymaga konstrukcji, której poprawności nie umiem dziś wykazać. Zostaje jako możliwe przyspieszenie po
   pomiarach; kontrakt z punktu 3 go nie wyklucza.
+  **Uzupełnienie 2026-12-14 (ADR 0006):** zrobione dla pytania „czy pasuje”, gdzie pierwszeństwo nie ma
+  znaczenia; dla pozycji zostaje odrzucone z tego samego powodu.
 
 ## Skutki
 
