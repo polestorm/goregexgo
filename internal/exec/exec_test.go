@@ -135,7 +135,7 @@ func TestLargeCounters(t *testing.T) {
 		t.Errorf("a{2147483647} on aaa: %v, %v", ok, err)
 	}
 	nested := rep(rep(rep(lit("a"), 1000, 1000), 1000, 1000), 1000, 1000)
-	if p := compile(t, nested, prog.Options{}); len(p.Insts) > 16 || p.Cost < 1_000_000_000 {
+	if p := compile(t, nested, prog.Options{}); len(p.Insts) > prog.DefaultExpandLimit+16 || p.Cost < 1_000_000_000 {
 		t.Errorf("nested counters: %d instructions, cost %d", len(p.Insts), p.Cost)
 	}
 	input := strings.Repeat("a", 5000)
@@ -304,6 +304,16 @@ func check(tree *syntax.Node, input string) string {
 		}
 		if _, yes, _ := m.Search(input, 0, -1); yes != (r.search != nil) {
 			return r, "Search without positions disagrees"
+		}
+		if _, yes, _ := m.Full(input, -1); yes != (r.full != nil) {
+			return r, "Full without positions disagrees"
+		}
+		// To samo od środka napisu: kontekst kotwic na pozycji startu.
+		for from := 1; from <= len(input) && from < 4; from++ {
+			_, a, _ := m.Search(input, from, 0)
+			if _, b, _ := m.Search(input, from, -1); a != b {
+				return r, fmt.Sprintf("Search from %d without positions disagrees", from)
+			}
 		}
 		if int64(m.Peak()) > p.Cost {
 			return r, fmt.Sprintf("%d states at one position, the cost of the program is %d", m.Peak(), p.Cost)

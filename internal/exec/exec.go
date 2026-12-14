@@ -17,6 +17,7 @@ package exec
 
 import (
 	"fmt"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/polestorm/goregexgo/internal/prog"
@@ -70,7 +71,7 @@ type thread struct {
 	// zużyło (wtedy to samo dotyczy pętli w niej zagnieżdżonych), albo noEmpty. Należy do stanu: od niego
 	// zależy, czy powtórzenie okaże się puste.
 	empty uint8
-	caps  []int // niezmienne: zapis tworzy kopię
+	cap   int32 // początek pozycji grup wątku w tablicy pozycji jego listy
 }
 
 const noEmpty = 255
@@ -90,7 +91,13 @@ type Machine struct {
 	steps     int64
 
 	clist, nlist []thread
+	ccaps, ncaps []int // pozycje grup wątków obu list, po ncap na wątek; zapis pozycji dopisuje kopię
 	stack        []thread
+	sclist       []slim // listy i stos toru dla programu bez liczników (slim.go)
+	snlist       []slim
+	sstack       []slim
+	matched      []int    // pozycje ostatniego dopasowania; run zwraca wycinek tej tablicy
+	flat         []int    // FindAll: pozycje kolejnych dopasowań
 	seen         []uint32 // stany bez liczników: numer pozycji, na której instrukcję odwiedzono
 	gen          uint32
 	seenCnt      map[stateKey]struct{} // stany z licznikami, dla bieżącej pozycji
@@ -99,7 +106,13 @@ type Machine struct {
 	ncap         int
 
 	bt        *backtracker // tor z nawrotami, gdy program go wymaga
+	dfa       *dfa         // automat z tablicą przejść dla pytania bez pozycji, gdy program ma klasy znaków
 	keepSteps bool         // FindAll: kroki kolejnych szukań sumują się do jednego budżetu
+
+	// Domknięcie liczone dla automatu (dfa.go): kotwice sprawdza kontekst stanu, nie napis.
+	inDFA         bool
+	dfaCtx        uint8
+	dfaEOF, dfaNL bool
 }
 
 // New tworzy maszynę dla programu.
@@ -114,6 +127,9 @@ func New(p *prog.Prog, lim Limits) *Machine {
 	}
 	if p.Counters > 0 {
 		m.seenCnt = map[stateKey]struct{}{}
+	}
+	if p.Classes != nil {
+		m.dfa = newDFA(p)
 	}
 	return m
 }
@@ -142,19 +158,26 @@ func (m *Machine) budget(s string) {
 func (m *Machine) Steps() int64 { return m.steps }
 
 // Peak: patrz Steps.
-func (m *Machine) Peak() int { return max(m.peak, m.states) }
+func (m *Machine) Peak() int {
+	if m.dfa != nil {
+		return max(m.peak, m.states, m.dfa.peak)
+	}
+	return max(m.peak, m.states)
+}
 
 // Search szuka pierwszego dopasowania zaczynającego się na pozycji from albo dalej. Kotwice widzą cały napis s.
 // groups to liczba grup, których pozycje wywołujący chce poznać: -1 żadnych (wynik to tylko odpowiedź, czy
 // jest dopasowanie), 0 tylko całość, n całość i grupy od 1 do n. Wynik to pary indeksów bajtów, -1 dla grupy,
 // która nie brała udziału.
 func (m *Machine) Search(s string, from, groups int) ([]int, bool, *Error) {
-	return m.run(s, from, groups, false)
+	caps, ok, err := m.run(s, from, groups, false)
+	return slices.Clone(caps), ok, err
 }
 
 // Full dopasowuje cały napis s.
 func (m *Machine) Full(s string, groups int) ([]int, bool, *Error) {
-	return m.run(s, 0, groups, true)
+	caps, ok, err := m.run(s, 0, groups, true)
+	return slices.Clone(caps), ok, err
 }
 
 func (m *Machine) nextPosition() {
@@ -170,6 +193,7 @@ func (m *Machine) nextPosition() {
 	m.states = 0
 }
 
+// run wykonuje Search albo Full. Zwrócone pozycje leżą w pamięci maszyny i są ważne do następnego wywołania.
 func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Error) {
 	p := m.p
 	// Każdy znak zajmuje co najmniej jeden bajt, więc napis krótszy w bajtach niż najkrótsze dopasowanie
@@ -185,24 +209,39 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 	if m.bt != nil {
 		return m.backtrack(s, from, groups, full)
 	}
+	if groups < 0 && m.dfa != nil {
+		ok, err := m.runDFA(s, from, full)
+		return nil, ok, err
+	}
 	m.ncap = 2 * (groups + 1)
+	if p.Counters == 0 && groups >= 0 {
+		return m.runSlim(s, from, full)
+	}
 	m.states, m.peak = 0, 0
 	m.clist, m.nlist = m.clist[:0], m.nlist[:0]
-	var matched []int
+	m.ccaps = m.ccaps[:0]
+	matched := m.matched[:0]
 	found := false
 	pos := from
 	m.nextPosition()
 	for {
-		if !found && (!full || pos == from) {
-			var caps []int
-			if m.ncap > 0 {
-				caps = make([]int, m.ncap)
-				for i := range caps {
-					caps[i] = -1
-				}
-				caps[0] = pos
+		if !found && !full && len(m.clist) == 0 && p.First != nil {
+			// Żaden wątek nie żyje: do pozycji, na której dopasowanie może się zacząć. Krok za każdy bajt.
+			if to := p.First.Skip(s, pos); to > pos {
+				m.steps += int64(to - pos)
+				pos = to
+				m.nextPosition() // inna pozycja: stany odwiedzone na poprzedniej się nie liczą
 			}
-			if err := m.add(&m.clist, thread{pc: p.Start, caps: caps, empty: noEmpty}, s, pos); err != nil {
+		}
+		if !found && (!full || pos == from) {
+			at := len(m.ccaps)
+			for range m.ncap {
+				m.ccaps = append(m.ccaps, -1)
+			}
+			if m.ncap > 0 {
+				m.ccaps[at] = pos
+			}
+			if err := m.add(&m.clist, &m.ccaps, thread{pc: p.Start, cap: int32(at), empty: noEmpty}, s, pos); err != nil {
 				return nil, false, err
 			}
 		}
@@ -217,7 +256,7 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 			}
 		}
 		m.nextPosition()
-		m.nlist = m.nlist[:0]
+		m.nlist, m.ncaps = m.nlist[:0], m.ncaps[:0]
 		for i := range m.clist {
 			t := &m.clist[i]
 			inst := &p.Insts[t.pc]
@@ -227,25 +266,28 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 				}
 				found = true
 				if m.ncap > 0 {
-					matched = append(matched[:0], t.caps...)
+					matched = append(matched[:0], m.ccaps[int(t.cap):int(t.cap)+m.ncap]...)
 					matched[1] = pos
 				}
 				break // wątki o niższym pierwszeństwie przegrywają z tym dopasowaniem
 			}
 			if c >= 0 && inst.Matches(c) {
 				next := *t
-				next.pc, next.empty = inst.Out, noEmpty
-				if err := m.add(&m.nlist, next, s, pos+width); err != nil {
+				next.pc, next.empty, next.cap = inst.Out, noEmpty, int32(len(m.ncaps))
+				m.ncaps = append(m.ncaps, m.ccaps[int(t.cap):int(t.cap)+m.ncap]...)
+				if err := m.add(&m.nlist, &m.ncaps, next, s, pos+width); err != nil {
 					return nil, false, err
 				}
 			}
 		}
 		m.clist, m.nlist = m.nlist, m.clist
+		m.ccaps, m.ncaps = m.ncaps, m.ccaps
 		if pos == len(s) {
 			break
 		}
 		pos += width
 	}
+	m.matched = matched
 	if !found {
 		return nil, false, nil
 	}
@@ -254,7 +296,7 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 
 // add dopisuje do listy wszystkie wątki czekające na znak albo na dopasowanie, do których z t prowadzą przejścia
 // niezużywające znaku, w kolejności pierwszeństwa. Stos zamiast rekurencji: głębokość nie zależy od programu.
-func (m *Machine) add(list *[]thread, t thread, s string, pos int) *Error {
+func (m *Machine) add(list *[]thread, caps *[]int, t thread, s string, pos int) *Error {
 	p := m.p
 	m.stack = append(m.stack[:0], t)
 	for len(m.stack) > 0 {
@@ -295,15 +337,15 @@ func (m *Machine) add(list *[]thread, t thread, s string, pos int) *Error {
 			m.stack = append(m.stack, alt, t)
 		case prog.InstSave:
 			if int(inst.Arg) < m.ncap {
-				caps := make([]int, len(t.caps))
-				copy(caps, t.caps)
-				caps[inst.Arg] = pos
-				t.caps = caps
+				at := len(*caps)
+				*caps = append(*caps, (*caps)[int(t.cap):int(t.cap)+m.ncap]...)
+				(*caps)[at+int(inst.Arg)] = pos
+				t.cap = int32(at)
 			}
 			t.pc = inst.Out
 			m.stack = append(m.stack, t)
 		case prog.InstAssert:
-			if holds(syntax.Op(inst.Arg), s, pos) {
+			if m.holds(syntax.Op(inst.Arg), s, pos) {
 				t.pc = inst.Out
 				m.stack = append(m.stack, t)
 			}
@@ -364,7 +406,24 @@ func (m *Machine) add(list *[]thread, t thread, s string, pos int) *Error {
 	return nil
 }
 
-// holds sprawdza kotwicę na pozycji pos napisu s.
+// holds sprawdza kotwicę na pozycji pos napisu s albo, w domknięciu dla automatu, w kontekście stanu.
+func (m *Machine) holds(op syntax.Op, s string, pos int) bool {
+	if m.inDFA {
+		switch op {
+		case syntax.OpBeginText:
+			return m.dfaCtx&ctxStart != 0
+		case syntax.OpEndText:
+			return m.dfaEOF
+		case syntax.OpBeginLine:
+			return m.dfaCtx&ctxStart != 0 || (m.dfaCtx&ctxAfter != 0 && !m.dfaEOF)
+		case syntax.OpEndLine:
+			return m.dfaEOF || m.dfaNL
+		}
+		return false
+	}
+	return holds(op, s, pos)
+}
+
 func holds(op syntax.Op, s string, pos int) bool {
 	switch op {
 	case syntax.OpBeginText:
@@ -382,12 +441,16 @@ func holds(op syntax.Op, s string, pos int) bool {
 // FindAll podaje kolejne nienakładające się dopasowania, każde jako pary indeksów jak w Search. Dopasowanie
 // puste, które styka się z końcem poprzedniego dopasowania, jest pomijane (tak samo liczy pakiet regexp z Go).
 func (m *Machine) FindAll(s string, groups int) ([][]int, *Error) {
-	var all [][]int
+	// Pozycje kolejnych dopasowań zbieramy w pamięci maszyny, a wynik alokujemy raz, w dokładnym rozmiarze.
+	flat := m.flat[:0]
+	defer func() { m.flat = flat[:0] }()
+	groups = min(max(groups, 0), m.p.NumGroups)
+	width := 2 * (groups + 1)
 	m.steps, m.keepSteps = 0, true
 	defer func() { m.keepSteps = false }()
 	pos, prevEnd := 0, -1
 	for pos <= len(s) {
-		caps, ok, err := m.Search(s, pos, max(groups, 0))
+		caps, ok, err := m.run(s, pos, groups, false)
 		if err != nil {
 			return nil, err
 		}
@@ -396,7 +459,7 @@ func (m *Machine) FindAll(s string, groups int) ([][]int, *Error) {
 		}
 		start, end := caps[0], caps[1]
 		if end > start || start != prevEnd {
-			all = append(all, append([]int(nil), caps...))
+			flat = append(flat, caps...)
 		}
 		prevEnd = end
 		switch {
@@ -408,6 +471,14 @@ func (m *Machine) FindAll(s string, groups int) ([][]int, *Error) {
 		default:
 			pos++
 		}
+	}
+	if len(flat) == 0 {
+		return nil, nil
+	}
+	out := slices.Clone(flat)
+	all := make([][]int, len(out)/width)
+	for i := range all {
+		all[i] = out[i*width : (i+1)*width : (i+1)*width]
 	}
 	return all, nil
 }

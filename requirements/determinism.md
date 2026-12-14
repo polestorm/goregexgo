@@ -7,6 +7,7 @@ Status: przyjęte
 | Id | Wymaganie |
 |---|---|
 | DET-002 | Tablice Unicode są dostępne wyłącznie przez `internal/unitab` (żaden inny pakiet biblioteki nie importuje `unicode`); biblioteka podaje wersję Unicode, z którą została zbudowana. |
+| DET-004 | Liczba kroków wywołania zależy tylko od wyrażenia, napisu i rodzaju wywołania: nie od tego, co ta sama maszyna liczyła wcześniej, ani od rozmiaru jej tablic. |
 
 Status: szkic
 

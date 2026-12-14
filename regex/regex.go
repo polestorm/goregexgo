@@ -188,7 +188,9 @@ func (re *Regexp) MatchString(s string) (bool, error) {
 // steps the call took, also when it returns an error. A caller with a budget for a whole computation passes
 // what is left of it and subtracts what was used. A maxSteps of zero means the limit of the expression
 // ([Limits]), a negative one no limit. The number of steps depends only on the expression, the input and the
-// version of the library, not on the machine.
+// version of the library, not on the machine and not on what was matched before. Steps bound the work a call
+// may need; they do not measure the time it took: an answer found in tables kept from earlier calls costs the
+// same steps as the first one.
 func (re *Regexp) MatchStringSteps(s string, maxSteps int64) (matched bool, steps int64, err error) {
 	m := re.machine(maxSteps)
 	defer re.machines.Put(m)

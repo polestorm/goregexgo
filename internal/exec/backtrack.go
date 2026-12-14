@@ -62,7 +62,7 @@ func (m *Machine) backtrack(s string, from, groups int, full bool) ([]int, bool,
 			if groups < 0 {
 				return nil, true, nil
 			}
-			return append([]int(nil), m.bt.caps[:2*(groups+1)]...), true, nil
+			return m.bt.caps[:2*(groups+1)], true, nil
 		}
 		if full || start >= len(s) {
 			return nil, false, nil

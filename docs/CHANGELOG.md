@@ -34,3 +34,10 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
   error `budget` after about two seconds instead of running for much longer.
 - 2026-12-14: groups may be nested 1,000 deep (was 500), the limit `goxsdgo` has had so far. The compiler's
   own limit on the depth of the tree was too low for that and is raised with it.
+- 2026-12-14: speed (ADR 0005). `MatchString` answers from a table of transitions built while matching, for
+  every expression without counters above 256; counted repetition is copied up to 2,048 instructions (was 64),
+  so it uses that table too; searching skips to the first position where a match can start; matching with
+  positions no longer allocates for every thread and every match. The number of steps a call reports no longer
+  measures time: a transition costs the same steps whether it was computed or found in the table.
+- 2026-12-14: `tools/bench` compares the engine with Go's `regexp`; the method is in `docs/methodology.md` and
+  the first recorded result in `docs/bench/`.

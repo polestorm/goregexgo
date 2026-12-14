@@ -5,12 +5,26 @@ W3C recommendations and the Unicode standards. It does not use the `regexp` pack
 no cgo and no dependencies outside the standard library.
 
 **Not released.** Both flavours compile and match, including back-references, but nothing has been tagged, the
-engine is not yet connected to the libraries it is written for, and the API may still change. This page is kept in the layout it will have, so that it
-can be filled in stage by stage.
+engine is not yet a dependency of the libraries it is written for, and the API may still change.
 
-There is no comparison table yet. Nothing has been measured, and a number without a public input and a described
-method does not go into this page. The table arrives with the first release
-([How the comparison was measured](#how-the-comparison-was-measured)).
+Compared with the `regexp` package of Go 1.26.6 (time of goregexgo divided by time of `regexp`, so below 1
+goregexgo is faster; 2026-12-14, Apple M4)[^1]:
+
+| | Workloads | goregexgo faster in | Smallest ratio | Geometric mean | Largest ratio | |
+|---|---|---|---|---|---|---|
+| Validating short values against an expression | 9 | 9 | 0.09 | 0.25 | 0.58 | 🥇 goregexgo |
+| Searching 1 MB of text for a match | 7 | 6 | 0.06 | 0.15 | 1.02 | 🥇 goregexgo |
+| Finding all matches with their groups | 3 | 2 | 0.27 | 0.53 | 1.24 | 🥇 goregexgo |
+| Counted repetition up to 1000 | 4 | 4 | 0.07 | 0.12 | 0.20 | 🥇 goregexgo |
+| Expressions that are exponential for a backtracking engine | 4 | 4 | 0.01 | 0.04 | 0.09 | 🥇 goregexgo |
+| Compiling an expression and using it a few times | 9 | 4 | 0.31 | 0.93 | 1.81 | about equal |
+| Back-references, `(a)\1` | | | | | | goregexgo only |
+| Counted repetition above 1000, `a{5000}` | | | | | | goregexgo only |
+| Replacing, splitting, matching on bytes, named groups, Perl syntax | | | | | | `regexp` only |
+
+[^1]: The workloads, the tool and the method are in [docs/methodology.md](docs/methodology.md), the recorded
+    result in [docs/bench/2026-12-14.tsv](docs/bench/2026-12-14.tsv); `go run . -summary` in `tools/bench`
+    prints this table from it. Only `regexp` is measured so far, on one machine.
 
 ## Why goregexgo
 
@@ -27,14 +41,22 @@ What goregexgo is meant to give, and what it will not:
 | | Planned for v0.1.0 |
 |---|---|
 | Flavours | XPath 3.1 (F&O 3.1, section 5.6) and XSD 1.0 (Part 2, appendix F) |
-| Expressions without back-references | matched without backtracking, in time linear in the length of the input |
+| Expressions without back-references | matched without backtracking, in time linear in the length of the input; yes-or-no answers from a table of transitions |
 | Expressions with back-references | matched by backtracking under a step budget given by the caller; running out of budget is an error with a fixed code, never a hang |
 | Limits | pattern length, nesting and program size, each with a fixed error code |
 | Not planned for v0.1.0 | look-ahead and look-behind, named groups, POSIX classes, matching on bytes, replacing and splitting, a Perl or RE2 flavour |
 
-Where it will be weaker: Go's `regexp` is mature and fast, and the first release has no deterministic automaton
-and no literal prefilters, so on part of the patterns it will be slower. Until the family has its own Unicode
-tables, the character categories still come from the `unicode` package of Go and follow its version.
+Where it is weaker:
+
+- finding all matches when they are short and dense (every word of a text) is about a quarter slower than
+  `regexp`, and compiling an expression that is then used only a few times can be up to 1.8 times slower;
+- counted repetition too large to be copied (above about 2000 copies) is matched with counters kept in a
+  dictionary of states, which is slow, and when such an expression is searched for anywhere in a long input
+  the answer can be the error `budget` instead of a result;
+- a compiled expression keeps a table of up to 1 MB for each goroutine matching with it at the same time;
+- only two flavours, and no replacing or splitting: `regexp` is a general library, this is not;
+- until the family has its own Unicode tables, the character categories come from the `unicode` package of Go
+  and follow its version.
 
 ## Contents
 
@@ -42,7 +64,7 @@ tables, the character categories still come from the `unicode` package of Go and
 |---|---|
 | `regex/` | the public package |
 | `internal/` | the flavour parser, Unicode tables, and the core: character sets, expression tree, compiler, matcher; project-wide tests |
-| `tools/` | separate modules: `fetch` downloads and verifies the test data of `testdata/sources.json`, `gentables` generates the Unicode block and XML name tables |
+| `tools/` | separate modules: `fetch` downloads and verifies the test data of `testdata/sources.json`, `gentables` generates the Unicode block and XML name tables, `bench` measures the engine against Go's `regexp` |
 | `testdata/` | the manifest of fetched files and the list of known failures of the QT3 test set |
 | `requirements/` | the requirements, each with an identifier that tests refer to |
 | `docs/adr/` | decisions; `0001` is the scope and the criteria of the first release |
@@ -73,15 +95,17 @@ caller, on top of `FindAll`.
 
 ## Status
 
-Stage 3 of 5 (2026-12-14), not released. The XPath 3.1 and XSD 1.0 flavours compile to one program. An
-expression without back-references is matched without backtracking; one with a back-reference is matched by
-backtracking under a budget of steps, and answers with the error `budget` when the budget runs out. All 1,002
-test cases of the W3C test set `fn/matches.re.xml` that apply to XPath 3.1 pass on the engine alone. The core is
-tested against Go's `regexp` on random expression trees ([docs/differences.md](docs/differences.md) lists where
-the two differ on purpose), and the two ways of matching against each other and against a small reference
-interpreter. Not done yet: connecting the engine to `goxpath3go` and `goxsdgo`, the comparison of speed, and the
-release fuzzing. Fuzzing campaigns and corpus runs are recorded in the [test log](docs/test-log.md). The plan is
-in [docs/roadmap.md](docs/roadmap.md).
+Stage 5 of 5 in progress (2026-12-14), not released. The XPath 3.1 and XSD 1.0 flavours compile to one program.
+A yes-or-no question about an expression without large counters is answered from a table of transitions built
+while matching; positions of matches and groups come from matching all alternatives side by side, without
+backtracking. An expression with a back-reference is matched by backtracking under a budget of steps, and
+answers with the error `budget` when the budget runs out. All 1,002 test cases of the W3C test set
+`fn/matches.re.xml` that apply to XPath 3.1 pass on the engine alone. The core is tested against Go's `regexp`
+on random expression trees ([docs/differences.md](docs/differences.md) lists where the two differ on purpose),
+and the ways of matching against each other and against a small reference interpreter. `goxpath3go` and
+`goxsdgo` have both run their test suites on the engine without a regression, in working copies; neither
+depends on it yet. Not done yet: the release fuzzing and the first tag. Fuzzing campaigns and corpus runs are
+recorded in the [test log](docs/test-log.md). The plan is in [docs/roadmap.md](docs/roadmap.md).
 
 ## The test corpus
 
@@ -95,8 +119,10 @@ libraries that will use the engine.
 
 ## How the comparison was measured
 
-Nothing has been measured. The comparison with Go's `regexp` and other engines written in Go comes with the first
-release, with the input, the tool and the method in the repository (`docs/methodology.md`).
+`tools/bench` runs 36 workloads on goregexgo and on Go's `regexp`: the same expression written for each, inputs
+generated from a fixed seed, the answers of the two compared, the median of five runs. The workloads, the
+commands and what the comparison does not show are in [docs/methodology.md](docs/methodology.md); the recorded
+result is [docs/bench/2026-12-14.tsv](docs/bench/2026-12-14.tsv).
 
 ## Documentation
 
@@ -104,6 +130,7 @@ release, with the input, the tool and the method in the repository (`docs/method
 - [Plan](docs/roadmap.md) (in Polish)
 - [Provenance](docs/provenance.md): what the code is written from and what we do not read
 - [Differences from Go's regexp](docs/differences.md)
+- [How the comparison is measured](docs/methodology.md)
 - [Error codes](docs/errors.md)
 - [Test log](docs/test-log.md)
 - [Changelog](docs/CHANGELOG.md)

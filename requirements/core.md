@@ -21,6 +21,7 @@ Status: przyjęte
 | CORE-010 | Biblioteka podaje liczbę grup, grupę nadrzędną każdej grupy i odpowiedź, czy wyrażenie pasuje do napisu pustego. |
 | CORE-003 | Oba tory wykonania dają dla wyrażenia bez odwołań wstecznych te same pozycje całości i grup. |
 | CORE-009 | Odwołanie wsteczne pasuje do tego samego ciągu znaków, który ostatnio dopasowała grupa; z flagą `i` bez rozróżniania wielkości liter; grupa, która nie brała udziału, daje napis pusty (F&O 5.6.1.4). |
+| CORE-014 | Odpowiedź „czy pasuje” (bez pozycji) liczona automatem z tablicą przejść jest taka sama jak odpowiedź toru bez nawrotów z pozycjami: dla szukania i dla całego napisu, z kotwicami, z licznikami w stanie automatu i przy stale opróżnianych tablicach. |
 
 Status: szkic
 

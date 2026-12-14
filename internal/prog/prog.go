@@ -44,7 +44,7 @@ func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }
 const (
 	DefaultMaxProgram  = 1 << 18
 	DefaultMaxNesting  = 4096
-	DefaultExpandLimit = 64
+	DefaultExpandLimit = 2048
 )
 
 // MaxCounterDepth to największe zagnieżdżenie pętli z licznikiem w stanie wątku (tor bez nawrotów).
@@ -109,6 +109,7 @@ type Inst struct {
 	Out, Arg int32
 	Min, Max int32 // InstCntLoop, InstCntInc; Max równe -1: bez górnej granicy
 	Set      charset.Set
+	CSet     int32     // InstChar: numer zbioru w Prog.Classes
 	ASCII    [2]uint64 // zbiór Set dla znaków poniżej 128
 }
 
@@ -138,6 +139,23 @@ type Prog struct {
 	// Każda pętla, której ciało pasuje do napisu pustego, jest pętlą z licznikiem, więc tor kończy się bez
 	// usuwania powtórzonych stanów.
 	Backtrack bool
+	// Classes to klasy znaków programu bez liczników i bez nawrotów; nil, gdy program ich nie ma.
+	Classes *Classes
+	// First opisuje początek dopasowania; nil, gdy program pasuje do napisu pustego albo idzie torem z nawrotami.
+	First *First
+}
+
+// maxClassCounter to największa wartość licznika, przy której program z licznikami dostaje klasy znaków,
+// czyli automat z tablicą przejść: liczniki należą wtedy do stanu automatu i duże mnożyłyby stany bez końca.
+const maxClassCounter = 256
+
+func smallCounters(insts []Inst) bool {
+	for i := range insts {
+		if in := &insts[i]; in.Op == InstCntLoop && max(in.Min, in.Max) > maxClassCounter {
+			return false
+		}
+	}
+	return true
 }
 
 const saturated = int64(1) << 62
@@ -170,15 +188,22 @@ type info struct {
 }
 
 type compiler struct {
-	opts    Options
-	info    map[*syntax.Node]info
-	insts   []Inst
-	groups  int
-	cdepth  int // największe zagnieżdżenie pętli z licznikiem
-	cdepth0 int // zagnieżdżenie w miejscu, które właśnie wydajemy
+	opts Options
+	// counters: liczniki wydawane jako pętla z licznikiem; wartość mówi, czy ciało pasuje do napisu pustego
+	// na każdej pozycji.
+	counters map[*syntax.Node]bool
+	insts    []Inst
+	groups   int
+	cdepth   int // największe zagnieżdżenie pętli z licznikiem
+	cdepth0  int // zagnieżdżenie w miejscu, które właśnie wydajemy
 
 	backtrack bool
 	maxRef    int // największy numer grupy w odwołaniu wstecznym
+}
+
+func (c *compiler) isCounter(n *syntax.Node) bool {
+	_, ok := c.counters[n]
+	return ok
 }
 
 // hasBackref szuka odwołania wstecznego bez rekurencji (drzewo nie jest jeszcze sprawdzone).
@@ -214,7 +239,7 @@ func Compile(root *syntax.Node, opts Options) (*Prog, *Error) {
 		MaxProgram:  limit(opts.MaxProgram, DefaultMaxProgram),
 		MaxNesting:  limit(opts.MaxNesting, DefaultMaxNesting),
 		ExpandLimit: opts.ExpandLimit,
-	}, info: map[*syntax.Node]info{}, backtrack: opts.Backtrack || hasBackref(root)}
+	}, backtrack: opts.Backtrack || hasBackref(root)}
 	switch {
 	case c.opts.ExpandLimit == 0:
 		c.opts.ExpandLimit = DefaultExpandLimit
@@ -235,7 +260,14 @@ func Compile(root *syntax.Node, opts Options) (*Prog, *Error) {
 	f := c.emit(root)
 	match := c.inst(InstMatch)
 	c.patch(f.outs, match)
-	return &Prog{Insts: c.insts, Start: f.start, NumGroups: c.groups, Counters: c.cdepth, Cost: satMul(satAdd(in.cost, 1), int64(c.cdepth+1)), MinLen: in.minLen, Backtrack: c.backtrack}, nil
+	p := &Prog{Insts: c.insts, Start: f.start, NumGroups: c.groups, Counters: c.cdepth, Cost: satMul(satAdd(in.cost, 1), int64(c.cdepth+1)), MinLen: in.minLen, Backtrack: c.backtrack}
+	if !p.Backtrack && smallCounters(p.Insts) {
+		p.Classes = classify(p.Insts)
+	}
+	if !p.Backtrack {
+		p.First = first(p)
+	}
+	return p, nil
 }
 
 func count(n int64) string {
@@ -363,12 +395,15 @@ func (c *compiler) analyze(n *syntax.Node, depth, cdepth int) (info, *Error) {
 				return info{}, err
 			}
 			in.counter = true
+			if c.counters == nil {
+				c.counters = map[*syntax.Node]bool{}
+			}
+			c.counters[n] = s.free
 			in.size = satAdd(s.size, 3)
 		}
 	default:
 		return info{}, &Error{CodeInvalidTree, fmt.Sprintf("unknown node kind %d", n.Op)}
 	}
-	c.info[n] = in
 	return in, nil
 }
 
@@ -403,6 +438,9 @@ func (c *compiler) emit(n *syntax.Node) frag {
 		i := &c.insts[pc]
 		i.Set = n.Set
 		for _, r := range n.Set {
+			if r.Lo >= 128 {
+				break // przedziały są posortowane
+			}
 			for ch := r.Lo; ch <= r.Hi && ch < 128; ch++ {
 				i.ASCII[ch>>6] |= 1 << (uint(ch) & 63)
 			}
@@ -491,7 +529,7 @@ func (c *compiler) emitRepeat(n *syntax.Node) frag {
 		g := c.emit(body)
 		c.patch([]int32{toBody}, g.start)
 		return frag{sp, append(g.outs, exit)}
-	case c.info[n].counter:
+	case c.isCounter(n):
 		// niżej
 	case n.Min == 0 && n.Max == syntax.Unbounded:
 		sp, toBody, exit := c.split(n.Lazy)
@@ -502,7 +540,7 @@ func (c *compiler) emitRepeat(n *syntax.Node) frag {
 	case n.Min == 1 && n.Max == syntax.Unbounded:
 		return c.emitPlus(n)
 	}
-	if c.info[n].counter {
+	if c.isCounter(n) {
 		slot := c.cdepth0
 		init := c.inst(InstCntInit)
 		c.cdepth0++
@@ -516,7 +554,7 @@ func (c *compiler) emitRepeat(n *syntax.Node) frag {
 			i := &c.insts[pc]
 			i.Slot, i.Min, i.Max, i.Lazy, i.Out = uint8(slot), int32(n.Min), int32(n.Max), n.Lazy, loop
 		}
-		c.insts[inc].Free = c.info[body].free
+		c.insts[inc].Free = c.counters[n]
 		c.insts[loop].Out = g.start
 		return frag{init, []int32{arg(loop)}}
 	}

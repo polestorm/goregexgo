@@ -36,7 +36,7 @@ z licznikami do 2 147 483 647, mieszczą się w wartościach poniżej: żaden ni
 | zagnieżdżenie grup | 1 000 (zmiana z 2026-12-14, niżej; wcześniej 500) | parser | parser jest rekurencyjny, więc głębokość musi być ograniczona; prawdziwe wzorce mają kilka poziomów |
 | zagnieżdżenie drzewa | 4 096 (wcześniej 1 000) | kompilator | drzewo ma najwyżej cztery węzły na poziom grupy (grupa, alternatywa, konkatenacja, kwantyfikator); wcześniejszy opis „dwa węzły” był błędny i grupa z alternatywą i kwantyfikatorem trafiała w limit już przy ok. 250 poziomach |
 | rozmiar programu | 262 144 instrukcji | kompilator | liczniki ponad próg kopiowania nie powiększają programu, więc taki rozmiar daje dopiero wzorzec wielkości setek kilobajtów |
-| próg kopiowania licznika (`ExpandLimit`) | 64 kopii | kompilator | ADR 0002 |
+| próg kopiowania licznika (`ExpandLimit`) | 2 048 instrukcji (ADR 0005; wcześniej 64) | kompilator | ADR 0002, ADR 0005 |
 | zagnieżdżenie liczników w stanie wątku | 8 (od ADR 0004; wcześniej 4) | kompilator | stała, nie limit do ustawienia (ADR 0002) |
 | kroki wywołania w torze z nawrotami | 16 777 216 | dopasowanie | ADR 0004 |
 | stany na pozycję (`MaxStates`) | 16 384 | dopasowanie | najgorszy przypadek do błędu około 1,3 s na pomiarze wyżej; wyrażenie bez dużych liczników nigdy go nie osiąga |

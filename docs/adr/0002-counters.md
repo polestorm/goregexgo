@@ -68,6 +68,7 @@ licznika, i odsyła decyzję tutaj. Dwa fakty wyznaczają pole:
 - Stany z licznikami są dziś pamiętane w mapie, bez liczników w tablicy. Wyrażenia z dużymi licznikami są przez
   to wolniejsze na znak; pomiar i ewentualna zmiana struktury: etap 5.
 - Wartości `ExpandLimit`, `MaxStates`, `MaxProgram` (262 144) i `MaxNesting` (1000) są tymczasowe (pytanie 9).
+  Późniejsze zmiany: limity w ADR 0003; `ExpandLimit` 2 048 w ADR 0005 (kopie idą automatem z tablicą przejść).
 
 ## Stan pomiarów (2026-12-14, drzewo robocze na `df45f2f`, Go 1.26.6, darwin/arm64, MacBook Air M4)
 

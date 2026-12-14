@@ -26,7 +26,14 @@ porównania odwołania (niezacommitowane). goxsdgo zmierzyło wariant w kopii po
 decyzję właściciela o zależności publicznego repozytorium od prywatnego modułu. Sesje:
 XPATH3, XSD (`ListAgents`); ich repozytoriów stąd nie edytujemy.
 
-Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`, `docs/adr/0003-limits.md` i `docs/adr/0004-back-references.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
+**Etap 5 w toku** (2026-12-14): ADR 0005 (wydajność) **proponowany, zaimplementowany**: automat z tablicą
+przejść dla `MatchString` (`internal/exec/dfa.go`, klasy znaków w `internal/prog/classes.go`), kopie liczników do
+2 048 instrukcji, przeskok do początku dopasowania (`internal/prog/first.go`), tor z pozycjami bez liczników
+(`internal/exec/slim.go`). `tools/bench` + `docs/methodology.md` + `docs/bench/2026-12-14.tsv`: szybciej niż
+`regexp` w 29 z 36 pomiarów. Zostaje: przyjęcie ADR 0005, kandydaci poza `regexp` (pytanie 6), duże liczniki
+(słownik stanów), fuzzing kandydata, CI, tag. Właściciel upubliczni repozytorium, gdy powiemy, że się nadaje.
+
+Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`, `docs/adr/0003-limits.md`, `docs/adr/0004-back-references.md` i `docs/adr/0005-performance.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
 `docs/adr/open-questions.md`; `docs/brief.md` to założenia sprzed ADR 0001.
 
 ## Kryteria gotowości v0.1.0 (skrót ADR 0001)

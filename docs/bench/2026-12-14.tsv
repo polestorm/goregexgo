@@ -1,0 +1,39 @@
+# 2026-12-14, darwin/arm64, go1.26.6, 5 runs, median; working tree on fa14c84 (state of the commit that adds this file), MacBook Air, Apple M4, on mains power
+# ns: nanoseconds for one pass over the inputs of the workload; ratio: goregexgo ns divided by regexp ns
+group	workload	input bytes	goregexgo ns	goregexgo allocs	goregexgo bytes	regexp ns	regexp allocs	regexp bytes	ratio
+validate	postal code	1245	4022	0	0	6972	0	0	0.58
+validate	tax number	1856	5010	0	0	19748	0	0	0.25
+validate	date	1902	5075	0	0	14075	0	0	0.36
+validate	amount	1586	5145	0	0	22310	0	0	0.23
+validate	account number	3808	9706	0	0	23424	0	0	0.41
+validate	token of name characters	2196	6636	0	0	45168	0	0	0.15
+validate	text up to 256 characters	37102	81102	0	3	202489	0	0	0.40
+validate	enumeration of 24 words	1027	4204	0	0	33251	0	1	0.13
+validate	letters, up to 1000 characters	17713	37504	0	7	400721	0	28	0.09
+search	literal, absent	1048577	178601	0	0	175472	0	0	1.02
+search	literal, case-insensitive, absent	1048577	756990	0	4	12927491	0	78	0.06
+search	address	1048577	3696578	0	14	17131597	0	109	0.22
+search	alternation of words, absent	1048577	1732124	0	18	25939039	0	32	0.07
+search	line of digits	1048577	935177	0	2	7302805	0	8	0.13
+search	short text, date	4100	39	0	0	351	0	0	0.11
+search	any characters then literal	1048577	921578	0	4	7782067	0	9	0.12
+findall	words	4100	91019	2	30747	73218	744	71595	1.24
+findall	dates with groups	1048577	6271181	2	718259	23640600	7934	1224133	0.27
+findall	whitespace runs	4100	34559	2	26640	74911	631	42484	0.46
+counters	a{1000}	1999	2136	0	0	10694	0	0	0.20
+counters	(ab){50,500}	800	1887	0	0	12129	0	0	0.16
+counters	search q.{0,200}Z, absent	65536	66390	0	0	605652	0	12	0.11
+counters	search [0-9]{3,6}x	1048577	882698	0	2	13056776	0	16	0.07
+adversarial	(a|aa)*b on 10000 a	10000	12625	0	0	167616	0	0	0.08
+adversarial	(a*)*b on 10000 a	10000	12598	0	0	136117	0	78	0.09
+adversarial	(a?){30}a{30} on 30 a	30	75	0	0	6387	0	0	0.01
+adversarial	(x+x+)+y on 2000 x	2000	2669	0	0	57070	0	0	0.05
+compile and validate	postal code	125	2530	82	5848	2167	59	4875	1.17
+compile and validate	tax number	195	5937	138	13563	6026	89	13508	0.99
+compile and validate	date	204	10989	201	17948	6667	138	17765	1.65
+compile and validate	amount	147	9205	168	18574	20369	535	83104	0.45
+compile and validate	account number	348	8244	178	19197	8332	261	21446	0.99
+compile and validate	token of name characters	191	18222	88	43153	58097	76	90769	0.31
+compile and validate	text up to 256 characters	3414	78211	624	105117	76438	2338	192375	1.02
+compile and validate	enumeration of 24 words	107	23224	560	65614	12818	179	35033	1.81
+compile and validate	letters, up to 1000 characters	1486	222482	1932	432911	219807	3046	657278	1.01
