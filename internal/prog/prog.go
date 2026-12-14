@@ -1,0 +1,507 @@
+// Package prog kompiluje drzewo wyrażenia (internal/syntax) do programu: tablicy instrukcji automatu
+// niedeterministycznego, którą wykonuje internal/exec.
+//
+// Liczniki (ADR 0002). Licznik x{n,m} powstaje na jeden z dwóch sposobów:
+//
+//   - przez kopiowanie ciała, gdy ciało nie pasuje do napisu pustego, a kopie są małe (Options.ExpandLimit);
+//   - jako pętla z licznikiem w stanie wątku (CntInit, CntLoop, CntInc), bez kopiowania: rozmiar programu nie
+//     zależy wtedy od n ani m.
+//
+// Oba sposoby dają dla ciała, które nie pasuje do napisu pustego, dokładnie te same dopasowania i grupy; testy
+// porównują je przez wymuszenie jednego albo drugiego.
+package prog
+
+import (
+	"fmt"
+	"math"
+
+	"github.com/polestorm/goregexgo/internal/charset"
+	"github.com/polestorm/goregexgo/internal/syntax"
+)
+
+// Code to stały kod błędu kompilacji.
+type Code string
+
+const (
+	// CodeTooLarge: program przekroczyłby limit rozmiaru albo liczniki są zagnieżdżone głębiej niż
+	// MaxCounterDepth.
+	CodeTooLarge Code = "too-large"
+	// CodeTooDeep: drzewo jest zagnieżdżone głębiej niż limit.
+	CodeTooDeep Code = "too-deep"
+	// CodeBackReference: wyrażenie ma odwołanie wsteczne, a tor z nawrotami jeszcze nie istnieje (etap 3).
+	CodeBackReference Code = "back-reference"
+	// CodeInvalidTree: drzewo nie spełnia warunków rdzenia (błąd parsera odmiany, nie użytkownika).
+	CodeInvalidTree Code = "invalid-tree"
+)
+
+// Error to błąd kompilacji ze stałym kodem.
+type Error struct {
+	Code    Code
+	Message string
+}
+
+func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }
+
+// Wartości domyślne limitów. Tymczasowe: pytanie 9 w docs/adr/open-questions.md.
+const (
+	DefaultMaxProgram  = 1 << 18
+	DefaultMaxNesting  = 1000
+	DefaultExpandLimit = 64
+)
+
+// MaxCounterDepth to największe zagnieżdżenie pętli z licznikiem w stanie wątku.
+const MaxCounterDepth = 4
+
+// Options ustawia limity kompilacji. Zero oznacza wartość domyślną, wartość ujemna brak limitu.
+type Options struct {
+	// MaxProgram ogranicza liczbę instrukcji.
+	MaxProgram int
+	// MaxNesting ogranicza zagnieżdżenie węzłów drzewa.
+	MaxNesting int
+	// ExpandLimit to największa liczba instrukcji, jaką wolno wydać na kopie ciała jednego licznika; większe
+	// liczniki dostają pętlę z licznikiem. Wartość ujemna: nigdy nie kopiować.
+	ExpandLimit int
+}
+
+// InstOp to rodzaj instrukcji.
+type InstOp uint8
+
+const (
+	// InstChar: jeden znak ze zbioru Set, dalej Out.
+	InstChar InstOp = iota
+	// InstMatch: dopasowanie.
+	InstMatch
+	// InstJmp: dalej Out.
+	InstJmp
+	// InstSplit: dalej Out (pierwszeństwo) albo Arg.
+	InstSplit
+	// InstSave: zapisz pozycję w polu Arg tablicy grup, dalej Out.
+	InstSave
+	// InstAssert: warunek Arg (rodzaj węzła kotwicy z pakietu syntax), dalej Out.
+	InstAssert
+	// InstCntInit: wyzeruj licznik Slot, dalej Out (zawsze InstCntLoop).
+	InstCntInit
+	// InstCntLoop: decyzja pętli z licznikiem Slot: kolejne powtórzenie (Out), gdy licznik jest mniejszy od
+	// Max, albo wyjście (Arg), gdy osiągnął Min. Lazy odwraca pierwszeństwo.
+	InstCntLoop
+	// InstCntInc: koniec powtórzenia: zwiększ licznik Slot, dalej Out (InstCntLoop).
+	InstCntInc
+)
+
+// Inst to instrukcja programu.
+type Inst struct {
+	Op   InstOp
+	Lazy bool
+	// Free (InstCntInc): ciało pętli pasuje do napisu pustego na każdej pozycji, więc po jednym pustym
+	// powtórzeniu obowiązkowym pozostałe obowiązkowe można uznać za wykonane.
+	Free     bool
+	Slot     uint8 // numer licznika: głębokość zagnieżdżenia pętli z licznikiem
+	Depth    uint8 // ile liczników należy do stanu wątku w tej instrukcji
+	Out, Arg int32
+	Min, Max int32 // InstCntLoop, InstCntInc; Max równe -1: bez górnej granicy
+	Set      charset.Set
+	ASCII    [2]uint64 // zbiór Set dla znaków poniżej 128
+}
+
+// Matches mówi, czy instrukcja InstChar przyjmuje znak c.
+func (i *Inst) Matches(c rune) bool {
+	if c < 128 {
+		return i.ASCII[c>>6]&(1<<(uint(c)&63)) != 0
+	}
+	return i.Set.Contains(c)
+}
+
+// Prog to skompilowane wyrażenie.
+type Prog struct {
+	Insts     []Inst
+	Start     int32
+	NumGroups int
+	// Counters to liczba liczników w stanie wątku (największe zagnieżdżenie pętli z licznikiem).
+	Counters int
+	// Cost ogranicza z góry liczbę stanów (instrukcja i wartości liczników), czyli rozmiar programu, jaki
+	// dałoby skopiowanie wszystkich liczników; czas dopasowania jest O(długość napisu × min(Cost, limit
+	// stanów)). Nasycany na saturated.
+	Cost int64
+	// MinLen to najmniejsza liczba znaków dopasowania (nasycana).
+	MinLen int64
+}
+
+const saturated = int64(1) << 62
+
+func satAdd(a, b int64) int64 {
+	if a+b >= saturated {
+		return saturated
+	}
+	return a + b
+}
+
+func satMul(a, b int64) int64 {
+	if a == 0 || b == 0 {
+		return 0
+	}
+	if a >= saturated/b {
+		return saturated
+	}
+	return a * b
+}
+
+type info struct {
+	size     int64 // liczba instrukcji przy wybranym sposobie kompilacji
+	cost     int64 // liczba instrukcji przy kopiowaniu wszystkich liczników
+	minLen   int64
+	nullable bool
+	// free: pasuje do napisu pustego na każdej pozycji, czyli ma pustą ścieżkę bez kotwic.
+	free    bool
+	counter bool // OpRepeat: pętla z licznikiem zamiast kopii
+}
+
+type compiler struct {
+	opts    Options
+	info    map[*syntax.Node]info
+	insts   []Inst
+	groups  int
+	cdepth  int // największe zagnieżdżenie pętli z licznikiem
+	cdepth0 int // zagnieżdżenie w miejscu, które właśnie wydajemy
+}
+
+func limit(v, def int) int {
+	switch {
+	case v == 0:
+		return def
+	case v < 0:
+		return math.MaxInt
+	}
+	return v
+}
+
+// Compile kompiluje drzewo. Drzewa nie zmienia.
+func Compile(root *syntax.Node, opts Options) (*Prog, *Error) {
+	c := &compiler{opts: Options{
+		MaxProgram:  limit(opts.MaxProgram, DefaultMaxProgram),
+		MaxNesting:  limit(opts.MaxNesting, DefaultMaxNesting),
+		ExpandLimit: opts.ExpandLimit,
+	}, info: map[*syntax.Node]info{}}
+	switch {
+	case c.opts.ExpandLimit == 0:
+		c.opts.ExpandLimit = DefaultExpandLimit
+	case c.opts.ExpandLimit < 0:
+		c.opts.ExpandLimit = 0
+	}
+	in, err := c.analyze(root, 1, 0)
+	if err != nil {
+		return nil, err
+	}
+	if in.size+1 > int64(c.opts.MaxProgram) {
+		return nil, &Error{CodeTooLarge, fmt.Sprintf("the regular expression needs %s instructions, the limit is %d", count(in.size+1), c.opts.MaxProgram)}
+	}
+	c.insts = make([]Inst, 0, in.size+1)
+	f := c.emit(root)
+	match := c.inst(InstMatch)
+	c.patch(f.outs, match)
+	return &Prog{Insts: c.insts, Start: f.start, NumGroups: c.groups, Counters: c.cdepth, Cost: satAdd(in.cost, 1), MinLen: in.minLen}, nil
+}
+
+func count(n int64) string {
+	if n >= saturated {
+		return "more than 2^62"
+	}
+	return fmt.Sprint(n)
+}
+
+// analyze sprawdza poddrzewo i liczy jego rozmiar, koszt, najmniejszą długość dopasowania i to, czy pasuje do
+// napisu pustego. depth to zagnieżdżenie węzła, cdepth zagnieżdżenie pętli z licznikiem.
+func (c *compiler) analyze(n *syntax.Node, depth, cdepth int) (info, *Error) {
+	if n == nil {
+		return info{}, &Error{CodeInvalidTree, "a node is missing"}
+	}
+	if depth > c.opts.MaxNesting {
+		return info{}, &Error{CodeTooDeep, fmt.Sprintf("the regular expression is nested more than %d levels deep", c.opts.MaxNesting)}
+	}
+	var in info
+	switch n.Op {
+	case syntax.OpEmpty:
+		in = info{size: 1, cost: 1, nullable: true, free: true}
+	case syntax.OpChar:
+		if !n.Set.IsNormal() {
+			return info{}, &Error{CodeInvalidTree, "a character set is not normalized"}
+		}
+		in = info{size: 1, cost: 1, minLen: 1}
+	case syntax.OpBeginText, syntax.OpEndText, syntax.OpBeginLine, syntax.OpEndLine:
+		in = info{size: 1, cost: 1, nullable: true}
+	case syntax.OpBackref:
+		return info{}, &Error{CodeBackReference, "back-references are not supported yet"}
+	case syntax.OpConcat:
+		in.nullable, in.free = true, true
+		for _, sub := range n.Sub {
+			s, err := c.analyze(sub, depth+1, cdepth)
+			if err != nil {
+				return info{}, err
+			}
+			in.size, in.cost, in.minLen = satAdd(in.size, s.size), satAdd(in.cost, s.cost), satAdd(in.minLen, s.minLen)
+			in.nullable, in.free = in.nullable && s.nullable, in.free && s.free
+		}
+		if len(n.Sub) == 0 {
+			in.size, in.cost = 1, 1
+		}
+	case syntax.OpAlternate:
+		if len(n.Sub) == 0 {
+			return info{}, &Error{CodeInvalidTree, "an alternation has no branches"}
+		}
+		in.minLen = saturated
+		for _, sub := range n.Sub {
+			s, err := c.analyze(sub, depth+1, cdepth)
+			if err != nil {
+				return info{}, err
+			}
+			in.size, in.cost, in.minLen = satAdd(in.size, s.size), satAdd(in.cost, s.cost), min(in.minLen, s.minLen)
+			in.nullable, in.free = in.nullable || s.nullable, in.free || s.free
+		}
+		extra := int64(len(n.Sub) - 1)
+		in.size, in.cost = satAdd(in.size, extra), satAdd(in.cost, extra)
+	case syntax.OpGroup:
+		if len(n.Sub) != 1 || n.Index < 1 || n.Index > c.opts.MaxProgram {
+			return info{}, &Error{CodeInvalidTree, "a group is malformed"}
+		}
+		s, err := c.analyze(n.Sub[0], depth+1, cdepth)
+		if err != nil {
+			return info{}, err
+		}
+		in = s
+		in.size, in.cost = satAdd(s.size, 2), satAdd(s.cost, 2)
+		// Grupa liczy się także wtedy, gdy jej kod nie powstanie (licznik {0}).
+		c.groups = max(c.groups, n.Index)
+	case syntax.OpRepeat:
+		if len(n.Sub) != 1 || n.Min < 0 || n.Min > syntax.MaxRepeat || n.Max < syntax.Unbounded || n.Max > syntax.MaxRepeat ||
+			(n.Max != syntax.Unbounded && n.Max < n.Min) {
+			return info{}, &Error{CodeInvalidTree, "a quantifier is malformed"}
+		}
+		// Najpierw bez założenia o liczniku; jeśli licznik okaże się potrzebny, ciało analizujemy ponownie
+		// o poziom głębiej. Wynik dla ciała jest ten sam poza kontrolą głębokości liczników.
+		s, err := c.analyze(n.Sub[0], depth+1, cdepth)
+		if err != nil {
+			return info{}, err
+		}
+		lo, hi := int64(n.Min), int64(n.Max)
+		copies := hi
+		if n.Max == syntax.Unbounded {
+			copies = max(lo, 1)
+		}
+		in.minLen = satMul(s.minLen, lo)
+		in.nullable, in.free = s.nullable || lo == 0, s.free || lo == 0
+		// Stanów pętli z licznikiem jest najwyżej tyle: trzy instrukcje pętli i ciało dla każdej wartości
+		// licznika (od zera do największej) oraz dla wartości „tylko wyjście”.
+		in.cost = satAdd(satMul(satAdd(s.cost, 3), satAdd(copies, 2)), 3)
+		switch {
+		case n.Max == 0:
+			in.size, in.cost, in.nullable, in.free = 1, 1, true, true
+		case n.Min == 1 && n.Max == 1:
+			in.size = s.size
+		case n.Min <= 1 && (n.Max == syntax.Unbounded || n.Max == 1):
+			in.size = satAdd(s.size, 1)
+		default:
+			// Kopie: n ciał i (m−n) ciał z rozgałęzieniem, albo n ciał i jedno rozgałęzienie.
+			copied := satAdd(satMul(s.size, copies), max(copies-lo, 1))
+			if !s.nullable && copied <= int64(c.opts.ExpandLimit) {
+				in.size = copied
+				break
+			}
+			if cdepth == MaxCounterDepth {
+				return info{}, &Error{CodeTooLarge, fmt.Sprintf("large quantifiers are nested more than %d levels deep", MaxCounterDepth)}
+			}
+			if s, err = c.analyze(n.Sub[0], depth+1, cdepth+1); err != nil {
+				return info{}, err
+			}
+			in.counter = true
+			in.size = satAdd(s.size, 3)
+		}
+	default:
+		return info{}, &Error{CodeInvalidTree, fmt.Sprintf("unknown node kind %d", n.Op)}
+	}
+	c.info[n] = in
+	return in, nil
+}
+
+// frag to fragment programu: początek i lista pól, które trzeba jeszcze skierować na ciąg dalszy.
+type frag struct {
+	start int32
+	outs  []int32 // numer instrukcji << 1, plus 1 dla pola Arg
+}
+
+func (c *compiler) inst(op InstOp) int32 {
+	c.insts = append(c.insts, Inst{Op: op, Depth: uint8(c.cdepth0)})
+	return int32(len(c.insts) - 1)
+}
+
+func (c *compiler) patch(outs []int32, target int32) {
+	for _, o := range outs {
+		if o&1 == 0 {
+			c.insts[o>>1].Out = target
+		} else {
+			c.insts[o>>1].Arg = target
+		}
+	}
+}
+
+func out(pc int32) int32 { return pc << 1 }
+func arg(pc int32) int32 { return pc<<1 | 1 }
+
+func (c *compiler) emit(n *syntax.Node) frag {
+	switch n.Op {
+	case syntax.OpChar:
+		pc := c.inst(InstChar)
+		i := &c.insts[pc]
+		i.Set = n.Set
+		for _, r := range n.Set {
+			for ch := r.Lo; ch <= r.Hi && ch < 128; ch++ {
+				i.ASCII[ch>>6] |= 1 << (uint(ch) & 63)
+			}
+		}
+		return frag{pc, []int32{out(pc)}}
+	case syntax.OpBeginText, syntax.OpEndText, syntax.OpBeginLine, syntax.OpEndLine:
+		pc := c.inst(InstAssert)
+		c.insts[pc].Arg = int32(n.Op)
+		return frag{pc, []int32{out(pc)}}
+	case syntax.OpConcat:
+		if len(n.Sub) == 0 {
+			break
+		}
+		f := c.emit(n.Sub[0])
+		for _, sub := range n.Sub[1:] {
+			g := c.emit(sub)
+			c.patch(f.outs, g.start)
+			f.outs = g.outs
+		}
+		return f
+	case syntax.OpAlternate:
+		var f frag
+		prev := int32(-1)
+		link := func(target int32) {
+			if prev < 0 {
+				f.start = target
+			} else {
+				c.insts[prev].Arg = target
+			}
+		}
+		for i, sub := range n.Sub {
+			if i == len(n.Sub)-1 {
+				g := c.emit(sub)
+				link(g.start)
+				f.outs = append(f.outs, g.outs...)
+				break
+			}
+			sp := c.inst(InstSplit)
+			link(sp)
+			g := c.emit(sub)
+			c.insts[sp].Out = g.start
+			f.outs = append(f.outs, g.outs...)
+			prev = sp
+		}
+		return f
+	case syntax.OpGroup:
+		open := c.inst(InstSave)
+		c.insts[open].Arg = int32(2 * n.Index)
+		g := c.emit(n.Sub[0])
+		c.insts[open].Out = g.start
+		closing := c.inst(InstSave)
+		c.insts[closing].Arg = int32(2*n.Index + 1)
+		c.patch(g.outs, closing)
+		return frag{open, []int32{out(closing)}}
+	case syntax.OpRepeat:
+		return c.emitRepeat(n)
+	}
+	pc := c.inst(InstJmp) // OpEmpty i pusta konkatenacja
+	return frag{pc, []int32{out(pc)}}
+}
+
+// split wydaje rozgałęzienie między ciałem a wyjściem z pętli: zachłanne woli ciało, leniwe wyjście. Zwraca
+// numer instrukcji, pole do skierowania na ciało i pole wyjścia.
+func (c *compiler) split(lazy bool) (pc, body, exit int32) {
+	pc = c.inst(InstSplit)
+	if lazy {
+		return pc, arg(pc), out(pc)
+	}
+	return pc, out(pc), arg(pc)
+}
+
+func (c *compiler) emitRepeat(n *syntax.Node) frag {
+	body := n.Sub[0]
+	switch {
+	case n.Max == 0:
+		pc := c.inst(InstJmp)
+		return frag{pc, []int32{out(pc)}}
+	case n.Min == 1 && n.Max == 1:
+		return c.emit(body)
+	case n.Min == 0 && n.Max == 1:
+		sp, toBody, exit := c.split(n.Lazy)
+		g := c.emit(body)
+		c.patch([]int32{toBody}, g.start)
+		return frag{sp, append(g.outs, exit)}
+	case n.Min == 0 && n.Max == syntax.Unbounded:
+		sp, toBody, exit := c.split(n.Lazy)
+		g := c.emit(body)
+		c.patch([]int32{toBody}, g.start)
+		c.patch(g.outs, sp)
+		return frag{sp, []int32{exit}}
+	case n.Min == 1 && n.Max == syntax.Unbounded:
+		return c.emitPlus(n)
+	}
+	if c.info[n].counter {
+		slot := c.cdepth0
+		init := c.inst(InstCntInit)
+		c.cdepth0++
+		c.cdepth = max(c.cdepth, c.cdepth0)
+		loop := c.inst(InstCntLoop)
+		g := c.emit(body)
+		inc := c.inst(InstCntInc)
+		c.cdepth0--
+		c.patch(g.outs, inc)
+		for _, pc := range []int32{init, loop, inc} {
+			i := &c.insts[pc]
+			i.Slot, i.Min, i.Max, i.Lazy, i.Out = uint8(slot), int32(n.Min), int32(n.Max), n.Lazy, loop
+		}
+		c.insts[inc].Free = c.info[body].free
+		c.insts[loop].Out = g.start
+		return frag{init, []int32{arg(loop)}}
+	}
+	// Kopie: Min ciał obowiązkowych, potem pętla albo łańcuch ciał opcjonalnych.
+	var f frag
+	started := false
+	add := func(g frag) {
+		if started {
+			c.patch(f.outs, g.start)
+		} else {
+			f.start, started = g.start, true
+		}
+		f.outs = g.outs
+	}
+	required := n.Min
+	if n.Max == syntax.Unbounded {
+		required--
+	}
+	for range required {
+		add(c.emit(body))
+	}
+	if n.Max == syntax.Unbounded {
+		add(c.emitPlus(n))
+		return f
+	}
+	var exits []int32
+	for range n.Max - n.Min {
+		sp, toBody, exit := c.split(n.Lazy)
+		g := c.emit(body)
+		c.patch([]int32{toBody}, g.start)
+		add(frag{sp, g.outs})
+		exits = append(exits, exit)
+	}
+	f.outs = append(f.outs, exits...)
+	return f
+}
+
+// emitPlus wydaje ciało i rozgałęzienie z powrotem do niego: jedno albo więcej powtórzeń bez kopii.
+func (c *compiler) emitPlus(n *syntax.Node) frag {
+	g := c.emit(n.Sub[0])
+	sp, toBody, exit := c.split(n.Lazy)
+	c.patch(g.outs, sp)
+	c.patch([]int32{toBody}, g.start)
+	return frag{g.start, []int32{exit}}
+}

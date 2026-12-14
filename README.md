@@ -40,6 +40,7 @@ tables, the character categories still come from the `unicode` package of Go and
 | Path | What |
 |---|---|
 | `regex/` | the public package (empty so far) |
+| `internal/` | the core: character sets, expression tree, compiler, matcher; project-wide tests |
 | `requirements/` | the requirements, each with an identifier that tests refer to |
 | `docs/adr/` | decisions; `0001` is the scope and the criteria of the first release |
 | `docs/` | plan, provenance, error codes, test log, changelog |
@@ -51,8 +52,11 @@ No API yet. The shape it will take is in
 
 ## Status
 
-Stage 0 of 5: project skeleton (2026-12-14). No release, no fuzzing time, no corpus runs; the
-[test log](docs/test-log.md) is empty. The plan is in [docs/roadmap.md](docs/roadmap.md).
+Stage 1 of 5 (2026-12-14): the matching core without back-references exists as internal packages and is
+tested against Go's `regexp` on random expression trees; where the two differ on purpose is listed in
+[docs/differences.md](docs/differences.md). There are no flavour parsers and no public API yet, so the
+library cannot be used. No release, no fuzzing campaign, no corpus runs; the [test log](docs/test-log.md) is
+empty. The plan is in [docs/roadmap.md](docs/roadmap.md).
 
 ## The test corpus
 
@@ -70,6 +74,7 @@ release, with the input, the tool and the method in the repository (`docs/method
 - [Scope and release criteria](docs/adr/0001-scope-and-acceptance.md) (in Polish, as all decision records)
 - [Plan](docs/roadmap.md) (in Polish)
 - [Provenance](docs/provenance.md): what the code is written from and what we do not read
+- [Differences from Go's regexp](docs/differences.md)
 - [Error codes](docs/errors.md)
 - [Test log](docs/test-log.md)
 - [Changelog](docs/CHANGELOG.md)

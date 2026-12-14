@@ -1,0 +1,136 @@
+package prog
+
+import (
+	"testing"
+
+	"github.com/polestorm/goregexgo/internal/charset"
+	"github.com/polestorm/goregexgo/internal/syntax"
+)
+
+var a = syntax.Char(charset.Of('a'))
+
+func rep(sub *syntax.Node, min, max int) *syntax.Node { return syntax.Repeat(sub, min, max, false) }
+
+func wantCode(t *testing.T, name string, tree *syntax.Node, opts Options, code Code) {
+	t.Helper()
+	p, err := Compile(tree, opts)
+	if err == nil || err.Code != code {
+		t.Errorf("%s: got %v, %v; want the error %s", name, p != nil, err, code)
+	}
+}
+
+// Rozmiar programu nie zależy od wartości licznika, gdy licznik jest duży.
+// REQ: CORE-007, SAFE-006
+func TestCountersAreNotCopied(t *testing.T) {
+	for _, tree := range []*syntax.Node{
+		rep(a, syntax.MaxRepeat, syntax.MaxRepeat),
+		rep(a, 0, syntax.MaxRepeat),
+		rep(a, 100000, syntax.Unbounded),
+		rep(rep(rep(rep(a, 5000, 9000), 5000, 9000), 5000, 9000), 5000, 9000),
+		// znalezisko KI-15 z goxsdgo: liczniki zagnieżdżone, których kopiowanie zajmowało ponad 10 GB
+		rep(rep(rep(syntax.Concat(a, a, a), 1000, 1000), 1000, 1000), 1000, 1000),
+	} {
+		p, err := Compile(tree, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(p.Insts) > 32 {
+			t.Errorf("%d instructions", len(p.Insts))
+		}
+	}
+	// Mały licznik ciała, które nie pasuje do napisu pustego, jest kopiowany: bez instrukcji licznika.
+	p, err := Compile(rep(a, 2, 4), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Counters != 0 || len(p.Insts) != 7 {
+		t.Errorf("a{2,4}: %d counters, %d instructions", p.Counters, len(p.Insts))
+	}
+	// Ciało, które pasuje do napisu pustego, zawsze dostaje pętlę z licznikiem.
+	if p, _ = Compile(rep(rep(a, 0, 1), 2, 4), Options{}); p.Counters != 1 {
+		t.Errorf("(a?){2,4}: %d counters", p.Counters)
+	}
+}
+
+// REQ: SAFE-005, SAFE-006
+func TestLimits(t *testing.T) {
+	deep := a
+	for range DefaultMaxNesting {
+		deep = syntax.Group(1, deep)
+	}
+	wantCode(t, "nesting", deep, Options{}, CodeTooDeep)
+	if _, err := Compile(deep, Options{MaxNesting: -1}); err != nil {
+		t.Errorf("nesting without a limit: %v", err)
+	}
+	wantCode(t, "nesting, own limit", syntax.Concat(syntax.Concat(a)), Options{MaxNesting: 2}, CodeTooDeep)
+
+	var long []*syntax.Node
+	for range 100 {
+		long = append(long, a)
+	}
+	wantCode(t, "program size", syntax.Concat(long...), Options{MaxProgram: 100}, CodeTooLarge)
+	if _, err := Compile(syntax.Concat(long...), Options{MaxProgram: 101}); err != nil {
+		t.Errorf("program of exactly the limit: %v", err)
+	}
+	// Kopie liczone są przed wydaniem instrukcji: limit rozmiaru działa bez alokacji programu.
+	wantCode(t, "copies", rep(rep(rep(a, 30, 30), 30, 30), 30, 30), Options{ExpandLimit: 1 << 30, MaxProgram: 1000}, CodeTooLarge)
+
+	five := a
+	for range MaxCounterDepth + 1 {
+		five = rep(five, 1000, 2000)
+	}
+	wantCode(t, "nested counters", five, Options{}, CodeTooLarge)
+}
+
+// REQ: CORE-001
+func TestInvalidTrees(t *testing.T) {
+	for name, tree := range map[string]*syntax.Node{
+		"nil":                    nil,
+		"nil child":              syntax.Concat(a, nil),
+		"unsorted set":           syntax.Char(charset.Set{{Lo: 'b', Hi: 'c'}, {Lo: 'a', Hi: 'a'}}),
+		"empty alternation":      syntax.Alternate(),
+		"group without a number": syntax.Group(0, a),
+		"group without a child":  {Op: syntax.OpGroup, Index: 1},
+		"negative minimum":       rep(a, -1, 2),
+		"maximum below minimum":  rep(a, 3, 2),
+		"maximum too large":      rep(a, 0, syntax.MaxRepeat+1),
+		"repeat of two":          {Op: syntax.OpRepeat, Sub: []*syntax.Node{a, a}},
+		"unknown kind":           {Op: 99},
+	} {
+		wantCode(t, name, tree, Options{}, CodeInvalidTree)
+	}
+	// Odwołania wsteczne dostaną własny tor wykonania w etapie 3.
+	wantCode(t, "back-reference", &syntax.Node{Op: syntax.OpBackref, Index: 1}, Options{}, CodeBackReference)
+}
+
+func TestProgramFacts(t *testing.T) {
+	tree := syntax.Concat(syntax.Group(1, rep(a, 3, 5)), syntax.Alternate(a, syntax.Group(2, syntax.Concat(a, a))), rep(syntax.Group(3, a), 0, 0))
+	p, err := Compile(tree, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.NumGroups != 3 || p.MinLen != 4 {
+		t.Errorf("groups %d, minimal length %d", p.NumGroups, p.MinLen)
+	}
+	if huge, _ := Compile(rep(rep(a, syntax.MaxRepeat, syntax.MaxRepeat), syntax.MaxRepeat, syntax.MaxRepeat), Options{}); huge.MinLen != int64(syntax.MaxRepeat)*syntax.MaxRepeat || huge.Cost < huge.MinLen {
+		t.Errorf("minimal length %d, cost %d", huge.MinLen, huge.Cost)
+	}
+	sat := a
+	for range 4 {
+		sat = rep(sat, syntax.MaxRepeat, syntax.MaxRepeat)
+	}
+	if p, _ := Compile(sat, Options{}); p.MinLen != saturated || p.Cost != saturated {
+		t.Errorf("saturation: minimal length %d, cost %d", p.MinLen, p.Cost)
+	}
+	// Kompilacja nie zmienia drzewa i jest powtarzalna.
+	p2, _ := Compile(tree, Options{})
+	if len(p.Insts) != len(p2.Insts) {
+		t.Error("two compilations differ")
+	}
+	for i := range p.Insts {
+		x, y := p.Insts[i], p2.Insts[i]
+		if x.Op != y.Op || x.Out != y.Out || x.Arg != y.Arg || x.Min != y.Min || x.Max != y.Max || x.Depth != y.Depth {
+			t.Errorf("instruction %d differs", i)
+		}
+	}
+}

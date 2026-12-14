@@ -8,14 +8,16 @@ goregexgo, wpisz do niego założenia, zacznę w osobnej sesji realizować *rege
 `github.com/polestorm/goregexgo`. Wcześniejsze decyzje właściciela (2026-12-14, `../goxpath3go/docs/adr/open-questions.md`
 pkt 8, 12 i 13) są przepisane w `docs/brief.md`.
 
-**Stan (2026-12-14):** ADR 0001 przyjęty, **etap 0 (szkielet) wykonany**, nic nie jest zacommitowane poza
-założeniami. Jest: `LICENSE`, `NOTICE`, `go.mod`, README (szkic bez liczb), `regex/doc.go` (pakiet bez API),
-`requirements/` (4 wymagania przyjęte, 37 szkiców), testy projektu w `internal/project`, `docs/` (provenance,
-roadmap, testing, test-log, errors, CHANGELOG), CI. Silnika nie ma. **Następny krok: etap 1** (rdzeń bez odwołań
-wstecznych), zaczynany od przeglądu szkiców `requirements/core.md` i `requirements/safety.md` oraz prototypu
-liczników (ADR 0002).
+**Stan (2026-12-14):** ADR 0001 przyjęty, etap 0 zacommitowany (`df45f2f`). **Etap 1 (rdzeń bez odwołań
+wstecznych): kod i testy gotowe, niezacommitowane**: `internal/charset` (zbiory znaków), `internal/syntax`
+(drzewo), `internal/prog` (kompilator, limity), `internal/exec` (tor bez nawrotów, `FindAll`, test różnicowy
+z `regexp`, test czasu liczący kroki, `FuzzMatch`). Publicznego API i parserów odmian nie ma. Do zamknięcia
+etapu 1: wartości limitów po pomiarze (pytanie 9), kampania `FuzzMatch` przez `fuzzboard`. ADR 0002 (liczniki,
+kontrakt czasu) przyjęty 2026-12-14. CI na GitHubie nie startuje z powodu rozliczeń konta
+(pytanie 11). **Następny krok: etap 2** (parsery XPath 3.1 i XSD 1.0 dające drzewo, `internal/unitab`, korpus
+`fn/matches.re.xml`).
 
-Zacznij od `docs/adr/0001-scope-and-acceptance.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
+Zacznij od `docs/adr/0001-scope-and-acceptance.md` i `docs/adr/0002-counters.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
 `docs/adr/open-questions.md`; `docs/brief.md` to założenia sprzed ADR 0001.
 
 ## Kryteria gotowości v0.1.0 (skrót ADR 0001)

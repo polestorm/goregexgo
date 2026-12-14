@@ -17,45 +17,56 @@ import (
 
 const modulePath = "github.com/polestorm/goregexgo"
 
-// TestMain przenosi testy do katalogu głównego repozytorium, żeby ścieżki w testach były takie jak w dokumentach.
-func TestMain(m *testing.M) {
-	if err := os.Chdir(filepath.Join("..", "..")); err != nil {
-		panic(err)
+// root to katalog główny repozytorium względem tego pakietu. Testy nie zmieniają katalogu bieżącego: pamięć
+// podręczna go test zapisuje ścieżki czytanych plików względem katalogu pakietu i po zmianie katalogu nie
+// zauważyłaby, że plik wymagań albo źródło się zmieniły.
+var root = filepath.Join("..", "..")
+
+// walk odwiedza pliki repozytorium ze ścieżkami względem katalogu głównego (z ukośnikami), bez katalogów
+// roboczych i ukrytych.
+func walk(t *testing.T, visit func(path string)) {
+	t.Helper()
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if d.IsDir() {
+			if rel == "out" || rel == "testdata/fetched" || (strings.HasPrefix(d.Name(), ".") && rel != ".") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		visit(rel)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	os.Exit(m.Run())
 }
 
 func read(t *testing.T, path string) string {
 	t.Helper()
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return string(b)
 }
 
-// goFiles podaje pliki .go repozytorium bez katalogów roboczych i ukrytych.
+// goFiles podaje pliki .go repozytorium.
 func goFiles(t *testing.T) []string {
 	t.Helper()
 	var files []string
-	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+	walk(t, func(path string) {
+		if strings.HasSuffix(path, ".go") {
+			files = append(files, path)
 		}
-		if d.IsDir() {
-			if p == "out" || p == filepath.Join("testdata", "fetched") || (strings.HasPrefix(d.Name(), ".") && p != ".") {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if strings.HasSuffix(p, ".go") {
-			files = append(files, filepath.ToSlash(p))
-		}
-		return nil
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	return files
 }
 
@@ -107,11 +118,13 @@ func TestRequirementsCovered(t *testing.T) {
 	}
 
 	accepted := map[string]bool{} // identyfikator → czy przyjęty
-	docs, _ := filepath.Glob("requirements/*.md")
-	for _, doc := range docs {
-		if filepath.Base(doc) == "README.md" {
-			continue
+	var docs []string
+	walk(t, func(path string) {
+		if strings.HasPrefix(path, "requirements/") && strings.HasSuffix(path, ".md") && path != "requirements/README.md" {
+			docs = append(docs, path)
 		}
+	})
+	for _, doc := range docs {
 		status := ""
 		for _, line := range strings.Split(read(t, doc), "\n") {
 			if s, ok := strings.CutPrefix(line, "Status: "); ok {
@@ -193,7 +206,7 @@ func TestLibraryImports(t *testing.T) {
 		if strings.HasSuffix(f, "_test.go") || strings.HasPrefix(f, "tools/") {
 			continue
 		}
-		file, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.ImportsOnly)
+		file, err := parser.ParseFile(token.NewFileSet(), f, read(t, f), parser.ImportsOnly)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -224,14 +237,10 @@ func TestLibraryImports(t *testing.T) {
 // REQ: API-003
 func TestModuleFiles(t *testing.T) {
 	var mods []string
-	filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
-		if err == nil && d.IsDir() && strings.HasPrefix(d.Name(), ".") && p != "." {
-			return filepath.SkipDir
+	walk(t, func(path string) {
+		if path == "go.mod" || strings.HasSuffix(path, "/go.mod") {
+			mods = append(mods, path)
 		}
-		if err == nil && !d.IsDir() && d.Name() == "go.mod" {
-			mods = append(mods, p)
-		}
-		return nil
 	})
 	if len(mods) == 0 {
 		t.Fatal("no go.mod found")
@@ -260,7 +269,7 @@ func TestModuleFiles(t *testing.T) {
 // REQ: API-004
 func TestRootLayout(t *testing.T) {
 	allowed := map[string]bool{"LICENSE": true, "NOTICE": true, "README.md": true, "go.mod": true}
-	entries, err := os.ReadDir(".")
+	entries, err := os.ReadDir(root)
 	if err != nil {
 		t.Fatal(err)
 	}

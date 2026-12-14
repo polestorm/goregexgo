@@ -6,8 +6,8 @@ test `TestRequirementsCovered` (`internal/project`) sprawdza pokrycie w obie str
 | Prefiks | Plik | Zakres | Etap | Status |
 |---|---|---|---|---|
 | `API` | `api.md` | reguły repozytorium, API, kody błędów | 0, 1 | częściowo przyjęte |
-| `CORE` | `core.md` | drzewo wyrażenia, program, dopasowanie, grupy, liczniki, kotwice | 1, 3 | szkic |
-| `SAFE` | `safety.md` | gwarancja czasu, budżet kroków, limity | 1, 3 | szkic |
+| `CORE` | `core.md` | drzewo wyrażenia, program, dopasowanie, grupy, liczniki, kotwice | 1, 3 | przyjęte poza odwołaniami wstecznymi i API |
+| `SAFE` | `safety.md` | gwarancja czasu, budżet kroków, limity | 1, 3 | przyjęte poza torem z nawrotami |
 | `XP` | `xpath.md` | odmiana XPath 3.1 (F&O 5.6) | 2, 3 | szkic |
 | `XSD` | `xsd.md` | odmiana XSD 1.0 (Part 2, dodatek F) | 2 | szkic |
 | `DET` | `determinism.md` | powtarzalność wyniku, wersja Unicode | 2 | szkic |

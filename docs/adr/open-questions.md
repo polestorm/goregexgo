@@ -36,7 +36,14 @@ w jego punktach:
 
 ## Nowe pytania
 
-8. **Liczniki bez kopiowania** (ADR 0001, pkt 8): sposób rozstrzyga ADR 0002 po prototypie i pomiarze w etapie 1.
-9. **Wartości domyślne limitów i budżetu kroków** (ADR 0001, pkt 6 i 7): do zmierzenia w etapie 1.
+8. **Liczniki bez kopiowania** (ADR 0001, pkt 8): rozstrzygnięte, ADR 0002 przyjęty przez właściciela
+   2026-12-14, razem z kontraktem „koszt ponad limit stanów może dać błąd `budget` przy dopasowaniu, a nie
+   przy kompilacji”.
+9. **Wartości domyślne limitów i budżetu kroków** (ADR 0001, pkt 6 i 7): dziś tymczasowe (`MaxStates` i
+   `MaxProgram` 262 144, `MaxNesting` 1000, `ExpandLimit` 64, zagnieżdżenie liczników 4). Do zmierzenia na
+   prawdziwych wzorcach (QT3, zestaw XSD) w etapie 2 i zapisania w osobnym ADR.
+11. **GitHub Actions nie startuje** (2026-12-14): pierwszy przebieg CI na `df45f2f` nie ruszył, bo konto ma
+    nieudaną płatność albo limit wydatków („recent account payments have failed or your spending limit needs
+    to be increased”). Do załatwienia przez właściciela w ustawieniach rozliczeń; kod nie jest przyczyną.
 10. **XSD 1.1** (dodatek G): osobny etap po v0.1.0 czy w v0.1.0, jeśli różnice okażą się drobne? Do sprawdzenia
     z tekstem rekomendacji w etapie 2.

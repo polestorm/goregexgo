@@ -1,0 +1,360 @@
+// Package exec wykonuje program (internal/prog) na napisie. Ten plik to tor bez nawrotów: wszystkie wątki
+// automatu idą przez napis jednocześnie, znak po znaku, w kolejności pierwszeństwa. Stan wątku to numer
+// instrukcji i wartości liczników, które w tej instrukcji są czynne; dwa wątki w tym samym stanie na tej samej
+// pozycji mają tę samą przyszłość, więc zostaje ten o wyższym pierwszeństwie. Stąd gwarancja: na każdej pozycji
+// napisu jest najwyżej tyle wątków, ile stanów (nie więcej niż prog.Prog.Cost), i nigdy więcej niż
+// Limits.MaxStates.
+//
+// Semantyka: wygrywa dopasowanie zaczynające się najwcześniej, a wśród nich to o najwyższym pierwszeństwie
+// (pierwsza alternatywa, licznik zachłanny woli kolejne powtórzenie, leniwy wyjście). Ścieżka nie odwiedza
+// tego samego stanu dwa razy na tej samej pozycji: powtórzenie pętli bez licznika, które nie zużyło znaku,
+// jest odrzucane. W pętli z licznikiem obowiązuje ta sama zasada dla powtórzeń nieobowiązkowych (ponad Min).
+// Powtórzenie obowiązkowe może być puste. Jeśli ciało pętli pasuje do napisu pustego na każdej pozycji, pozostałe
+// obowiązkowe też uznaje się wtedy za puste i wątek może już tylko wyjść z pętli: zbiór dopasowywanych napisów
+// jest ten sam, a pętla nie liczy pustych powtórzeń po jednym. Jeśli ciało jest puste tylko dzięki kotwicy,
+// powtórzenia liczymy po jednym.
+package exec
+
+import (
+	"fmt"
+	"unicode/utf8"
+
+	"github.com/polestorm/goregexgo/internal/prog"
+	"github.com/polestorm/goregexgo/internal/syntax"
+)
+
+// Code to stały kod błędu dopasowania.
+type Code string
+
+// CodeBudget: dopasowanie przekroczyło limit wątków albo budżet kroków.
+const CodeBudget Code = "budget"
+
+// Error to błąd dopasowania ze stałym kodem.
+type Error struct {
+	Code    Code
+	Message string
+}
+
+func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }
+
+// DefaultMaxStates to domyślny limit stanów na jednej pozycji napisu. Tymczasowy: pytanie 9
+// w docs/adr/open-questions.md.
+const DefaultMaxStates = 1 << 18
+
+// Limits ogranicza pracę dopasowania. Zero oznacza wartość domyślną, wartość ujemna brak limitu.
+type Limits struct {
+	// MaxStates ogranicza liczbę stanów (instrukcja i wartości liczników) odwiedzanych na jednej pozycji
+	// napisu. Program, którego Cost mieści się w limicie, nigdy go nie przekroczy.
+	MaxStates int
+	// MaxSteps ogranicza łączną liczbę kroków (odwiedzin stanu). Domyślnie bez limitu: w torze bez nawrotów
+	// liczbę kroków ogranicza już MaxStates razy długość napisu.
+	MaxSteps int64
+}
+
+// exitOnly jako wartość licznika oznacza wątek, który po pustym powtórzeniu może już tylko wyjść z pętli.
+const exitOnly = -1
+
+type thread struct {
+	pc    int32
+	cnt   [prog.MaxCounterDepth]int32 // liczniki pętli
+	begin [prog.MaxCounterDepth]int   // pozycja początku bieżącego powtórzenia; nie należy do stanu
+	caps  []int                       // niezmienne: zapis tworzy kopię
+}
+
+type stateKey struct {
+	pc  int32
+	cnt [prog.MaxCounterDepth]int32
+}
+
+// Machine wykonuje jeden program. Nie jest bezpieczna dla równoczesnych wywołań: każda gorutyna ma własną.
+type Machine struct {
+	p         *prog.Prog
+	maxStates int
+	maxSteps  int64
+	steps     int64
+
+	clist, nlist []thread
+	stack        []thread
+	seen         []uint32 // stany bez liczników: numer pozycji, na której instrukcję odwiedzono
+	gen          uint32
+	seenCnt      map[stateKey]struct{} // stany z licznikami, dla bieżącej pozycji
+	states       int                   // stany odwiedzone na bieżącej pozycji
+	peak         int                   // największa liczba stanów na jednej pozycji w ostatnim wywołaniu
+	ncap         int
+}
+
+// New tworzy maszynę dla programu.
+func New(p *prog.Prog, lim Limits) *Machine {
+	m := &Machine{p: p, seen: make([]uint32, len(p.Insts)), maxStates: lim.MaxStates, maxSteps: lim.MaxSteps}
+	if m.maxStates == 0 {
+		m.maxStates = DefaultMaxStates
+	}
+	if p.Counters > 0 {
+		m.seenCnt = map[stateKey]struct{}{}
+	}
+	return m
+}
+
+// Steps podaje liczbę kroków (odwiedzin stanu) ostatniego wywołania Search albo Full, a Peak największą liczbę
+// stanów odwiedzonych na jednej pozycji napisu. Obie liczby zależą tylko od programu i napisu, więc testy
+// gwarancji czasu i pamięci nie mierzą zegara.
+func (m *Machine) Steps() int64 { return m.steps }
+
+// Peak: patrz Steps.
+func (m *Machine) Peak() int { return max(m.peak, m.states) }
+
+// Search szuka pierwszego dopasowania zaczynającego się na pozycji from albo dalej. Kotwice widzą cały napis s.
+// groups to liczba grup, których pozycje wywołujący chce poznać: -1 żadnych (wynik to tylko odpowiedź, czy
+// jest dopasowanie), 0 tylko całość, n całość i grupy od 1 do n. Wynik to pary indeksów bajtów, -1 dla grupy,
+// która nie brała udziału.
+func (m *Machine) Search(s string, from, groups int) ([]int, bool, *Error) {
+	return m.run(s, from, groups, false)
+}
+
+// Full dopasowuje cały napis s.
+func (m *Machine) Full(s string, groups int) ([]int, bool, *Error) {
+	return m.run(s, 0, groups, true)
+}
+
+func (m *Machine) nextPosition() {
+	m.gen++
+	if m.gen == 0 { // przepełnienie numeru pozycji: zacznij od nowa
+		clear(m.seen)
+		m.gen = 1
+	}
+	if len(m.seenCnt) > 0 {
+		clear(m.seenCnt)
+	}
+	m.peak = max(m.peak, m.states)
+	m.states = 0
+}
+
+func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Error) {
+	p := m.p
+	// Każdy znak zajmuje co najmniej jeden bajt, więc napis krótszy w bajtach niż najkrótsze dopasowanie
+	// w znakach nie pasuje. To rozstrzyga a{2147483647} na krótkim napisie bez żadnej pracy.
+	if from < 0 || from > len(s) || p.MinLen > int64(len(s)-from) {
+		return nil, false, nil
+	}
+	groups = min(groups, p.NumGroups)
+	m.ncap = 2 * (groups + 1)
+	m.steps, m.states, m.peak = 0, 0, 0
+	m.clist, m.nlist = m.clist[:0], m.nlist[:0]
+	var matched []int
+	found := false
+	pos := from
+	m.nextPosition()
+	for {
+		if !found && (!full || pos == from) {
+			var caps []int
+			if m.ncap > 0 {
+				caps = make([]int, m.ncap)
+				for i := range caps {
+					caps[i] = -1
+				}
+				caps[0] = pos
+			}
+			if err := m.add(&m.clist, thread{pc: p.Start, caps: caps}, s, pos); err != nil {
+				return nil, false, err
+			}
+		}
+		if len(m.clist) == 0 && (found || full) {
+			break
+		}
+		c, width := rune(-1), 0
+		if pos < len(s) {
+			c, width = rune(s[pos]), 1
+			if c >= utf8.RuneSelf {
+				c, width = utf8.DecodeRuneInString(s[pos:])
+			}
+		}
+		m.nextPosition()
+		m.nlist = m.nlist[:0]
+		for i := range m.clist {
+			t := &m.clist[i]
+			inst := &p.Insts[t.pc]
+			if inst.Op == prog.InstMatch {
+				if full && pos != len(s) {
+					continue
+				}
+				found = true
+				if m.ncap > 0 {
+					matched = append(matched[:0], t.caps...)
+					matched[1] = pos
+				}
+				break // wątki o niższym pierwszeństwie przegrywają z tym dopasowaniem
+			}
+			if c >= 0 && inst.Matches(c) {
+				next := *t
+				next.pc = inst.Out
+				if err := m.add(&m.nlist, next, s, pos+width); err != nil {
+					return nil, false, err
+				}
+			}
+		}
+		m.clist, m.nlist = m.nlist, m.clist
+		if pos == len(s) {
+			break
+		}
+		pos += width
+	}
+	if !found {
+		return nil, false, nil
+	}
+	return matched, true, nil
+}
+
+// add dopisuje do listy wszystkie wątki czekające na znak albo na dopasowanie, do których z t prowadzą przejścia
+// niezużywające znaku, w kolejności pierwszeństwa. Stos zamiast rekurencji: głębokość nie zależy od programu.
+func (m *Machine) add(list *[]thread, t thread, s string, pos int) *Error {
+	p := m.p
+	m.stack = append(m.stack[:0], t)
+	for len(m.stack) > 0 {
+		t := m.stack[len(m.stack)-1]
+		m.stack = m.stack[:len(m.stack)-1]
+		inst := &p.Insts[t.pc]
+		if inst.Depth == 0 {
+			if m.seen[t.pc] == m.gen {
+				continue
+			}
+			m.seen[t.pc] = m.gen
+		} else {
+			key := stateKey{pc: t.pc}
+			copy(key.cnt[:inst.Depth], t.cnt[:inst.Depth])
+			if _, dup := m.seenCnt[key]; dup {
+				continue
+			}
+			m.seenCnt[key] = struct{}{}
+		}
+		m.steps++
+		m.states++
+		if m.maxStates > 0 && m.states > m.maxStates {
+			return &Error{CodeBudget, fmt.Sprintf("matching needs more than %d states at one position", m.maxStates)}
+		}
+		if m.maxSteps > 0 && m.steps > m.maxSteps {
+			return &Error{CodeBudget, fmt.Sprintf("matching took more than %d steps", m.maxSteps)}
+		}
+		switch inst.Op {
+		case prog.InstChar, prog.InstMatch:
+			*list = append(*list, t)
+		case prog.InstJmp:
+			t.pc = inst.Out
+			m.stack = append(m.stack, t)
+		case prog.InstSplit:
+			alt := t
+			alt.pc = inst.Arg
+			t.pc = inst.Out
+			m.stack = append(m.stack, alt, t)
+		case prog.InstSave:
+			if int(inst.Arg) < m.ncap {
+				caps := make([]int, len(t.caps))
+				copy(caps, t.caps)
+				caps[inst.Arg] = pos
+				t.caps = caps
+			}
+			t.pc = inst.Out
+			m.stack = append(m.stack, t)
+		case prog.InstAssert:
+			if holds(syntax.Op(inst.Arg), s, pos) {
+				t.pc = inst.Out
+				m.stack = append(m.stack, t)
+			}
+		case prog.InstCntInit:
+			t.cnt[inst.Slot] = 0
+			t.pc = inst.Out
+			m.stack = append(m.stack, t)
+		case prog.InstCntLoop:
+			n := t.cnt[inst.Slot]
+			iterate := n != exitOnly && (inst.Max < 0 || n < inst.Max)
+			leave := n == exitOnly || n >= inst.Min
+			body, exit := t, t
+			body.pc, body.begin[inst.Slot] = inst.Out, pos
+			exit.pc = inst.Arg
+			// Na stos najpierw to, co ma niższe pierwszeństwo.
+			if inst.Lazy {
+				if iterate {
+					m.stack = append(m.stack, body)
+				}
+				if leave {
+					m.stack = append(m.stack, exit)
+				}
+			} else {
+				if leave {
+					m.stack = append(m.stack, exit)
+				}
+				if iterate {
+					m.stack = append(m.stack, body)
+				}
+			}
+		case prog.InstCntInc:
+			switch n := t.cnt[inst.Slot]; {
+			case t.begin[inst.Slot] == pos:
+				switch {
+				case n >= inst.Min:
+					continue // puste powtórzenie nieobowiązkowe: zamiast niego było wyjście z pętli
+				case inst.Free:
+					// Puste powtórzenie obowiązkowe, a ciało pasuje do napisu pustego wszędzie: pozostałe
+					// obowiązkowe też mogą być puste, w dowolnym miejscu, więc wątek może już tylko wyjść.
+					t.cnt[inst.Slot] = exitOnly
+				default:
+					// Ciało jest puste tylko dzięki kotwicy, czyli tylko na niektórych pozycjach: liczymy
+					// powtórzenia po jednym.
+					t.cnt[inst.Slot] = n + 1
+				}
+			case inst.Max < 0 && n >= inst.Min:
+				// bez górnej granicy liczy się tylko to, czy osiągnięto Min
+			default:
+				t.cnt[inst.Slot] = n + 1
+			}
+			t.pc = inst.Out
+			m.stack = append(m.stack, t)
+		}
+	}
+	return nil
+}
+
+// holds sprawdza kotwicę na pozycji pos napisu s.
+func holds(op syntax.Op, s string, pos int) bool {
+	switch op {
+	case syntax.OpBeginText:
+		return pos == 0
+	case syntax.OpEndText:
+		return pos == len(s)
+	case syntax.OpBeginLine:
+		return pos == 0 || (s[pos-1] == '\n' && pos < len(s))
+	case syntax.OpEndLine:
+		return pos == len(s) || s[pos] == '\n'
+	}
+	return false
+}
+
+// FindAll podaje kolejne nienakładające się dopasowania, każde jako pary indeksów jak w Search. Dopasowanie
+// puste, które styka się z końcem poprzedniego dopasowania, jest pomijane (tak samo liczy pakiet regexp z Go).
+func (m *Machine) FindAll(s string, groups int) ([][]int, *Error) {
+	var all [][]int
+	pos, prevEnd := 0, -1
+	for pos <= len(s) {
+		caps, ok, err := m.Search(s, pos, max(groups, 0))
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			break
+		}
+		start, end := caps[0], caps[1]
+		if end > start || start != prevEnd {
+			all = append(all, append([]int(nil), caps...))
+		}
+		prevEnd = end
+		switch {
+		case end > pos:
+			pos = end
+		case pos < len(s):
+			_, width := utf8.DecodeRuneInString(s[pos:])
+			pos += width
+		default:
+			pos++
+		}
+	}
+	return all, nil
+}

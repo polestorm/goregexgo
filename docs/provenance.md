@@ -41,8 +41,27 @@ Code from other go\*go repositories by the same author. Each move gets a row.
 | Date | From | Commit | What | Where |
 |---|---|---|---|---|
 | 2026-12-14 | `gozipgo`, `internal/project/requirements_test.go` | working tree of 2026-12-14 | the idea and the rules of the requirements coverage test; rewritten here without `regexp` | `internal/project/project_test.go` |
+| 2026-12-14 | `goxpath3go`, `internal/xregex/rangeset.go` (there from `goxsdgo`) | `c325490` | sets of characters as sorted ranges: normalization, union, intersection, inversion, subtraction, membership. Renamed and exported; the parts that depend on XML characters and on the `unicode` package stay behind for stage 2 | `internal/charset` |
 
-Planned moves (stage 2): the XPath flavour parser, flags, range sets, case variants and the Unicode block table
+## What the core is written from
+
+The matching core (`internal/prog`, `internal/exec`, stage 1) is our own design, written without reading any
+implementation or any article that contains one:
+
+- the semantics of matching (which alternative wins, greedy and reluctant quantifiers, the last match of a
+  group, successive matches, multi-line anchors) from XPath and XQuery Functions and Operators 3.1
+  (https://www.w3.org/TR/xpath-functions-31/, W3C Recommendation of 21 March 2017), sections 5.6.1 to 5.6.6,
+  read on 2026-12-14;
+- the method (a nondeterministic automaton whose threads all advance through the input together, one character
+  at a time, so that no state is visited twice at one position) is the simulation described by K. Thompson,
+  "Regular Expression Search Algorithm", Communications of the ACM 11(6), 1968, known to us as textbook material;
+  keeping the threads in order of priority and carrying group positions and loop counters in the state of a
+  thread is worked out here (ADR 0002 gives the reasoning for counters and empty iterations);
+- the rule that an empty match touching the end of the previous match is skipped in successive matching is
+  taken from the documentation of Go's `regexp` package (its behaviour as a black box), so that the two can be
+  compared.
+
+Planned moves (stage 2): the XPath flavour parser, flags, case variants and the Unicode block table
 with its generator from `goxpath3go/internal/xregex`; the XSD 1.0 parser and the `\i`, `\c` tables from
 `goxsdgo/internal/regex`.
 

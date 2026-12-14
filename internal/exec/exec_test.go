@@ -1,0 +1,452 @@
+package exec
+
+import (
+	"fmt"
+	"math/rand"
+	"os"
+	"reflect"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/polestorm/goregexgo/internal/prog"
+	"github.com/polestorm/goregexgo/internal/syntax"
+)
+
+func compile(t testing.TB, n *syntax.Node, opts prog.Options) *prog.Prog {
+	t.Helper()
+	p, err := prog.Compile(n, opts)
+	if err != nil {
+		t.Fatalf("compile %s: %v", re2(n), err)
+	}
+	return p
+}
+
+// Dwa sposoby kompilacji liczników: zawsze pętla z licznikiem albo kopie, gdzie tylko wolno.
+var (
+	counters = prog.Options{ExpandLimit: -1}
+	copies   = prog.Options{ExpandLimit: 1 << 16}
+)
+
+// REQ: CORE-002, CORE-004, CORE-008
+func TestSearch(t *testing.T) {
+	tests := []struct {
+		name  string
+		tree  *syntax.Node
+		input string
+		want  []int // nil: brak dopasowania
+	}{
+		{"literal", lit("bra"), "abracadabra", []int{1, 4}},
+		{"no match", lit("x"), "abracadabra", nil},
+		{"first alternative wins", alt(group(1, lit("ab")), group(2, lit("a"))), "abcd", []int{0, 2, 0, 2, -1, -1}},
+		{"first alternative wins even when shorter", alt(lit("a"), lit("ab")), "ab", []int{0, 1}},
+		{"greedy", cat(lit("a"), star(any), lit("a")), "abracadabra", []int{0, 11}},
+		{"lazy", cat(lit("a"), lazy(any, 0, syntax.Unbounded), lit("a")), "abracadabra", []int{0, 4}},
+		{"lazy plus", lazy(lit("A"), 1, syntax.Unbounded), "AAAA", []int{0, 1}},
+		{"last iteration of a group", plus(group(1, set('a', 'c'))), "abc", []int{0, 3, 2, 3}},
+		{"group that did not take part", cat(opt(group(1, lit("x"))), lit("a")), "a", []int{0, 1, -1, -1}},
+		{"empty pattern", empty, "abc", []int{0, 0}},
+		{"empty set matches nothing", set(), "abc", nil},
+		{"begin of text", cat(bot, lit("bra")), "abracadabra", nil},
+		{"end of text", cat(lit("bra"), eot), "abracadabra", []int{8, 11}},
+		{"end of line before a newline", cat(lit("a"), eol), "ba\nca", []int{1, 2}},
+		{"begin of line after a newline", cat(bol, lit("c")), "ba\nca", []int{3, 4}},
+		// F&O 5.6.2: ^ nie pasuje po znaku nowego wiersza, który kończy napis; $ pasuje przed nim i na końcu.
+		{"no begin of line after the final newline", cat(lit("\n"), bol), "a\n", nil},
+		{"begin of line after a newline that is not final", cat(lit("\n"), bol), "a\nb", []int{1, 2}},
+		{"end of line at the end after a newline", cat(lit("\n"), eol), "a\n", []int{1, 2}},
+		{"exact counter", rep(lit("a"), 3, 3), "aaaa", []int{0, 3}},
+		{"counter range, greedy", rep(lit("a"), 2, 3), "aaaa", []int{0, 3}},
+		{"counter range, lazy", lazy(lit("a"), 2, 3), "aaaa", []int{0, 2}},
+		{"counter not reached", rep(lit("a"), 5, 7), "aaaa", nil},
+		{"open counter", rep(lit("a"), 2, syntax.Unbounded), "baaaa", []int{1, 5}},
+		{"counter of a group", rep(group(1, set('a', 'c')), 2, 3), "abcab", []int{0, 3, 2, 3}},
+		{"nested counters", rep(cat(rep(lit("a"), 2, 2), lit("b")), 2, 2), "aabaabaab", []int{0, 6}},
+		{"zero counter", cat(lit("a"), rep(group(1, lit("b")), 0, 0), lit("c")), "abc ac", []int{4, 6, -1, -1}},
+		{"multi-byte characters", cat(lit("é"), group(1, plus(any))), "zé😀", []int{1, 7, 3, 7}},
+	}
+	for _, tt := range tests {
+		for mode, opts := range map[string]prog.Options{"default": {}, "counters": counters, "copies": copies} {
+			p := compile(t, tt.tree, opts)
+			got, ok, err := New(p, Limits{}).Search(tt.input, 0, p.NumGroups)
+			if err != nil {
+				t.Errorf("%s (%s): %v", tt.name, mode, err)
+				continue
+			}
+			if !ok {
+				got = nil
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("%s (%s): %s on %q: got %v, want %v", tt.name, mode, re2(tt.tree), tt.input, got, tt.want)
+			}
+			// Sama odpowiedź „pasuje” nie zależy od tego, czy wywołujący chce pozycji.
+			if _, yes, _ := New(p, Limits{}).Search(tt.input, 0, -1); yes != (tt.want != nil) {
+				t.Errorf("%s (%s): match without positions: %v", tt.name, mode, yes)
+			}
+		}
+	}
+}
+
+// REQ: CORE-006
+func TestFull(t *testing.T) {
+	tests := []struct {
+		tree  *syntax.Node
+		input string
+		want  []int
+	}{
+		{lit("abc"), "abc", []int{0, 3}},
+		{lit("abc"), "abcd", nil},
+		{lit("abc"), "zabc", nil},
+		// Krótsza alternatywa ma pierwszeństwo, ale nie daje całego napisu: wygrywa następna.
+		{alt(group(1, lit("a")), group(2, lit("ab"))), "ab", []int{0, 2, -1, -1, 0, 2}},
+		{cat(lazy(any, 0, syntax.Unbounded), group(1, star(lit("b")))), "abb", []int{0, 3, 1, 3}},
+		{star(lit("a")), "", []int{0, 0}},
+		{rep(set('0', '9'), 2, 4), "12345", nil},
+		{rep(set('0', '9'), 2, 4), "1234", []int{0, 4}},
+	}
+	for _, tt := range tests {
+		for mode, opts := range map[string]prog.Options{"default": {}, "counters": counters, "copies": copies} {
+			p := compile(t, tt.tree, opts)
+			got, ok, err := New(p, Limits{}).Full(tt.input, p.NumGroups)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !ok {
+				got = nil
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("(%s) %s on %q: got %v, want %v", mode, re2(tt.tree), tt.input, got, tt.want)
+			}
+		}
+	}
+}
+
+// Liczniki, których pakiet regexp nie przyjmuje (powyżej 1000), i takie, których kopiowanie zajęłoby pamięć
+// proporcjonalną do licznika.
+// REQ: CORE-007
+func TestLargeCounters(t *testing.T) {
+	huge := rep(lit("a"), syntax.MaxRepeat, syntax.MaxRepeat)
+	p := compile(t, huge, prog.Options{})
+	if len(p.Insts) > 8 {
+		t.Errorf("a{2147483647} compiled to %d instructions", len(p.Insts))
+	}
+	if _, ok, err := New(p, Limits{}).Search("aaa", 0, -1); ok || err != nil {
+		t.Errorf("a{2147483647} on aaa: %v, %v", ok, err)
+	}
+	nested := rep(rep(rep(lit("a"), 1000, 1000), 1000, 1000), 1000, 1000)
+	if p := compile(t, nested, prog.Options{}); len(p.Insts) > 16 || p.Cost < 1_000_000_000 {
+		t.Errorf("nested counters: %d instructions, cost %d", len(p.Insts), p.Cost)
+	}
+	input := strings.Repeat("a", 5000)
+	for _, tt := range []struct {
+		tree *syntax.Node
+		want []int
+	}{
+		{rep(lit("a"), 5000, 5000), []int{0, 5000}},
+		{rep(lit("a"), 5001, 5001), nil},
+		{rep(lit("a"), 1200, 3000), []int{0, 3000}},
+		{lazy(lit("a"), 1200, 3000), []int{0, 1200}},
+		{cat(rep(lit("a"), 1200, syntax.Unbounded), eot), []int{0, 5000}},
+		{rep(rep(lit("a"), 50, 50), 100, 100), []int{0, 5000}},
+		{cat(rep(rep(lit("a"), 50, 50), 100, 101), eot), []int{0, 5000}},
+		{cat(bot, rep(rep(lit("a"), 50, 50), 101, 101)), nil},
+	} {
+		p := compile(t, tt.tree, prog.Options{})
+		got, ok, err := New(p, Limits{}).Search(input, 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			got = nil
+		}
+		if !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%s: got %v, want %v", re2(tt.tree), got, tt.want)
+		}
+	}
+}
+
+// Pętle, których ciało pasuje do napisu pustego, kończą się i dają dopasowanie.
+// REQ: CORE-013
+func TestEmptyIterations(t *testing.T) {
+	for _, tt := range []struct {
+		tree  *syntax.Node
+		input string
+		want  []int
+	}{
+		{star(group(1, star(lit("a")))), "b", []int{0, 0, -1, -1}},
+		{plus(group(1, star(lit("a")))), "b", []int{0, 0, 0, 0}},
+		{plus(group(1, star(lit("a")))), "aab", []int{0, 2, 0, 2}},
+		{rep(group(1, star(lit("a"))), 3, 5), "b", []int{0, 0, 0, 0}},
+		// Drugie powtórzenie jest obowiązkowe i puste; przy {1,5} jest nieobowiązkowe, więc go nie ma.
+		{rep(group(1, star(lit("a"))), 1000000, 2000000), "aab", []int{0, 2, 2, 2}},
+		{rep(group(1, star(lit("a"))), 1, 5), "aab", []int{0, 2, 0, 2}},
+		{rep(group(1, star(lit("a"))), 1, syntax.Unbounded), "aab", []int{0, 2, 0, 2}},
+		{rep(star(lit("a")), syntax.MaxRepeat, syntax.MaxRepeat), "", []int{0, 0}},
+		{cat(rep(opt(lit("a")), 3, 3), eot), "aa", []int{0, 2}},
+		{cat(bot, rep(opt(lit("a")), 3, 3), eot), "aaaa", nil},
+		// Ciało puste tylko na początku napisu: powtórzenia puste i niepuste liczą się osobno.
+		{cat(rep(alt(bot, lit("c")), 2, 2), eot), "c", []int{0, 1}},
+		{cat(rep(alt(bot, lit("c")), 3, 3), eot), "cc", []int{0, 2}},
+		{cat(rep(alt(bot, lit("c")), 3, 3), eot), "ccc", []int{0, 3}},
+		{cat(bot, rep(alt(bot, lit("c")), 3, 3), eot), "cccc", nil},
+	} {
+		p := compile(t, tt.tree, prog.Options{})
+		got, ok, err := New(p, Limits{}).Search(tt.input, 0, p.NumGroups)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			got = nil
+		}
+		if !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%s on %q: got %v, want %v", re2(tt.tree), tt.input, got, tt.want)
+		}
+	}
+}
+
+// REQ: CORE-005
+func TestFindAll(t *testing.T) {
+	for _, tt := range []struct {
+		tree  *syntax.Node
+		input string
+	}{
+		{alt(group(1, lit("ab")), group(2, lit("a"))), "abracadabra"},
+		{star(lit("a")), "baaac"},
+		{star(lit("a")), ""},
+		{lazy(lit("a"), 0, syntax.Unbounded), "aa"},
+		{empty, "aé😀"},
+		{cat(bol, opt(lit("a"))), "a\naa\n\nb"},
+		{eol, "a\n\nb"},
+	} {
+		p := compile(t, tt.tree, prog.Options{})
+		got, err := New(p, Limits{}).FindAll(tt.input, p.NumGroups)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := regexp.MustCompile(re2(tt.tree)).FindAllStringSubmatchIndex(tt.input, -1)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s on %q: got %v, regexp gives %v", re2(tt.tree), tt.input, got, want)
+		}
+	}
+}
+
+// REQ: SAFE-009
+func TestStateLimit(t *testing.T) {
+	// (a|aa){1,100000} po n znakach ma wątki z licznikami od n/2 do n.
+	tree := cat(rep(alt(lit("a"), lit("aa")), 1, 100000), lit("b"))
+	p := compile(t, tree, prog.Options{})
+	input := strings.Repeat("a", 3000)
+	_, _, err := New(p, Limits{MaxStates: 500}).Search(input, 0, -1)
+	if err == nil || err.Code != CodeBudget {
+		t.Errorf("thread limit: %v", err)
+	}
+	if _, ok, err := New(p, Limits{}).Search(input+"b", 0, -1); !ok || err != nil {
+		t.Errorf("default limits: %v, %v", ok, err)
+	}
+	_, _, err = New(p, Limits{MaxSteps: 1000}).Search(input, 0, -1)
+	if err == nil || err.Code != CodeBudget {
+		t.Errorf("step budget: %v", err)
+	}
+	// Puste powtórzenia liczone po jednym na jednej pozycji kończą się na limicie stanów, nie zawieszeniem.
+	chain := compile(t, rep(alt(bot, lit("c")), syntax.MaxRepeat, syntax.MaxRepeat), prog.Options{})
+	if _, _, err = New(chain, Limits{}).Search("c", 0, -1); err == nil || err.Code != CodeBudget {
+		t.Errorf("chain of empty iterations: %v", err)
+	}
+}
+
+// same mówi, czy dwa wyniki dopasowania są równe; nil to brak dopasowania.
+func same(a, b []int) bool { return reflect.DeepEqual(a, b) }
+
+// check porównuje nasz wynik z pakietem regexp i oba sposoby kompilacji liczników ze sobą. Zwraca opis
+// pierwszej różnicy albo napis pusty.
+func check(tree *syntax.Node, input string) string {
+	var tr traits
+	tr.scan(tree)
+	if tr.beginLine && strings.HasSuffix(input, "\n") {
+		return ""
+	}
+	pattern := re2(tree)
+	type result struct {
+		search, full []int
+		all          [][]int
+	}
+	overBudget := false
+	run := func(opts prog.Options) (result, string) {
+		p, cerr := prog.Compile(tree, opts)
+		if cerr != nil {
+			return result{}, "compile: " + cerr.Error()
+		}
+		m := New(p, Limits{})
+		var r result
+		var ok bool
+		var err *Error
+		if r.search, ok, err = m.Search(input, 0, p.NumGroups); err != nil {
+			// Kontrakt: limit stanów może zadziałać tylko dla programu, którego koszt go przekracza.
+			if err.Code == CodeBudget && p.Cost > DefaultMaxStates {
+				overBudget = true
+				return r, ""
+			}
+			return r, err.Error()
+		} else if !ok {
+			r.search = nil
+		}
+		if r.full, ok, err = m.Full(input, p.NumGroups); err != nil {
+			return r, err.Error()
+		} else if !ok {
+			r.full = nil
+		}
+		if r.all, err = m.FindAll(input, p.NumGroups); err != nil {
+			return r, err.Error()
+		}
+		if _, yes, _ := m.Search(input, 0, -1); yes != (r.search != nil) {
+			return r, "Search without positions disagrees"
+		}
+		if int64(m.Peak()) > p.Cost {
+			return r, fmt.Sprintf("%d states at one position, the cost of the program is %d", m.Peak(), p.Cost)
+		}
+		return r, ""
+	}
+	// Wymuszenie pętli z licznikiem wszędzie może przekroczyć dozwolone zagnieżdżenie liczników; takie drzewo
+	// pomijamy.
+	if _, cerr := prog.Compile(tree, counters); cerr != nil && cerr.Code == prog.CodeTooLarge {
+		return ""
+	}
+	a, msg := run(counters)
+	if msg != "" {
+		return msg
+	}
+	b, msg := run(copies)
+	if msg != "" {
+		return msg
+	}
+	if overBudget {
+		return ""
+	}
+	if !reflect.DeepEqual(a, b) {
+		return fmt.Sprintf("counters give %v, copies give %v", a, b)
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return "" // wyrocznia nie przyjmuje wyrażenia (limit rozmiaru)
+	}
+	whole, err := regexp.Compile(`\A(?:` + pattern + `)\z`)
+	if err != nil {
+		return ""
+	}
+	want := result{re.FindStringSubmatchIndex(input), whole.FindStringSubmatchIndex(input), re.FindAllStringSubmatchIndex(input, -1)}
+	if tr.emptyLoop {
+		// Porównujemy tylko to, czy jest dopasowanie.
+		if (a.search == nil) != (want.search == nil) || (a.full == nil) != (want.full == nil) {
+			return fmt.Sprintf("got match %v/%v, regexp gives %v/%v", a.search != nil, a.full != nil, want.search != nil, want.full != nil)
+		}
+		return ""
+	}
+	if !same(a.search, want.search) {
+		return fmt.Sprintf("Search: got %v, regexp gives %v", a.search, want.search)
+	}
+	if !same(a.full, want.full) {
+		return fmt.Sprintf("Full: got %v, regexp gives %v", a.full, want.full)
+	}
+	if !reflect.DeepEqual(a.all, want.all) {
+		return fmt.Sprintf("FindAll: got %v, regexp gives %v", a.all, want.all)
+	}
+	return ""
+}
+
+// TestDifferential porównuje dopasowania losowych drzew z pakietem regexp z Go na składni, którą oba silniki
+// rozumieją.
+// REQ: CORE-011, CORE-012, SAFE-002
+func TestDifferential(t *testing.T) {
+	n := 30000
+	if testing.Short() {
+		n = 3000
+	}
+	// GOREGEXGO_SEED i GOREGEXGO_CASES pozwalają powtórzyć test na innych drzewach.
+	seed := int64(20261214)
+	if v, err := strconv.ParseInt(os.Getenv("GOREGEXGO_SEED"), 10, 64); err == nil {
+		seed = v
+	}
+	if v, err := strconv.Atoi(os.Getenv("GOREGEXGO_CASES")); err == nil {
+		n = v
+	}
+	g := &generator{rnd: rand.New(rand.NewSource(seed))}
+	failures := 0
+	for i := range n {
+		g.groups = 0
+		g.maxCount = []int{2, 4, 9}[i%3]
+		tree := g.node(3 + i%3)
+		for range 4 {
+			input := g.input()
+			if msg := check(tree, input); msg != "" {
+				t.Errorf("case %d: %s on %q: %s", i, re2(tree), input, msg)
+				if failures++; failures > 10 {
+					t.Fatal("too many failures")
+				}
+			}
+		}
+	}
+}
+
+// TestLinearTime: dla wyrażeń, na których silniki z nawrotami potrzebują czasu wykładniczego albo kwadratowego,
+// liczba kroków rośnie liniowo z długością napisu i mieści się w długość × Cost. Liczymy kroki, nie zegar,
+// więc wynik jest ten sam na każdej maszynie.
+// REQ: SAFE-001
+func TestLinearTime(t *testing.T) {
+	a := lit("a")
+	patterns := map[string]*syntax.Node{
+		"(a*)*b":            cat(star(group(1, star(a))), lit("b")),
+		"(a+)+$":            cat(plus(group(1, plus(a))), eot),
+		"(a|aa)+b":          cat(plus(alt(a, lit("aa"))), lit("b")),
+		"(a|a)*b":           cat(star(alt(a, a)), lit("b")),
+		"(a?){30}a{30}":     cat(rep(opt(a), 30, 30), rep(a, 30, 30)),
+		"(.*)(.*)(.*)(.*)b": cat(group(1, star(any)), group(2, star(any)), group(3, star(any)), group(4, star(any)), lit("b")),
+		"(a{1,40}){1,40}b":  cat(rep(rep(a, 1, 40), 1, 40), lit("b")),
+		"^(a*a*)*$":         cat(bot, star(cat(star(a), star(a))), eot),
+	}
+	for name, tree := range patterns {
+		for mode, opts := range map[string]prog.Options{"default": {}, "counters": counters} {
+			p := compile(t, tree, opts)
+			var prev int64
+			sizes := []int{1000, 2000, 4000, 8000}
+			if testing.Short() {
+				sizes = sizes[:2]
+			}
+			for _, n := range sizes {
+				input := strings.Repeat("a", n)
+				m := New(p, Limits{})
+				if _, ok, err := m.Search(input, 0, p.NumGroups); err != nil || (ok && strings.HasSuffix(name, "b")) {
+					t.Fatalf("%s (%s): %v, %v", name, mode, ok, err)
+				}
+				steps := m.Steps()
+				// Szukanie zaczyna nowy wątek na każdej pozycji, stąd n+1 pozycji.
+				if bound := int64(n+1) * p.Cost; steps > bound {
+					t.Errorf("%s (%s): %d steps on %d characters, the bound is %d", name, mode, steps, n, bound)
+				}
+				if prev > 0 && float64(steps) > 2.1*float64(prev) {
+					t.Errorf("%s (%s): %d steps on %d characters, %d on half of that", name, mode, steps, n, prev)
+				}
+				prev = steps
+			}
+		}
+	}
+}
+
+// FuzzMatch buduje drzewo z bajtów wejścia i porównuje dopasowania z pakietem regexp oraz oba sposoby
+// kompilacji liczników ze sobą (funkcja check). Napis może zawierać bajty, które nie są poprawnym UTF-8.
+func FuzzMatch(f *testing.F) {
+	f.Add([]byte{17, 3, 2, 5, 9, 1, 0, 2, 0, 1}, "aabca")
+	f.Add([]byte{12, 0, 15, 4, 20, 30, 1, 0, 0, 7, 2}, "a\nb\n")
+	f.Add([]byte{19, 16, 5, 33, 2, 8, 0, 1, 13, 0, 3, 6}, "é😀\xffab")
+	f.Add([]byte{9, 2, 15, 4, 38, 38, 0, 0, 0, 1}, strings.Repeat("ab", 40))
+	f.Fuzz(func(t *testing.T, data []byte, input string) {
+		if len(data) > 64 || len(input) > 96 {
+			return
+		}
+		g := &generator{rnd: &byteSource{data}, maxCount: 40}
+		tree := g.node(4)
+		if msg := check(tree, input); msg != "" {
+			t.Errorf("%s on %q: %s", re2(tree), input, msg)
+		}
+	})
+}
