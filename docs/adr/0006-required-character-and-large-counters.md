@@ -60,12 +60,22 @@ naszych pętli z licznikiem; artykułów nie mieliśmy przy tym otwartych, a kod
 6. **Zbiór stanów odwiedzonych na pozycji** to własna tablica z adresowaniem otwartym (`statetab.go`) zamiast
    mapy języka.
 
+7. **Pytanie przed pozycjami** (dopisane po `a4728be`, po zgłoszeniu sesji goxpath3go: `tokenize` z
+   `(a{1,300}){1,300}c` na 10 000 znaków bez dopasowania kończyło się błędem `budget` po 4,6 s). Dla programu
+   z licznikami `Search` i `FindAll` z pozycjami pytają najpierw torem bez pozycji, czy dopasowanie w ogóle
+   jest; gdy go nie ma, odpowiedź jest gotowa (ten przypadek: 0,3 s, bez błędu). Kroki obu przejść liczą się
+   do jednego budżetu. Programy bez liczników tego nie robią: tam tor z pozycjami nie mnoży stanów,
+   a dodatkowe przejście spowolniłoby gęste krótkie dopasowania.
+8. **Tablica stanów czyta przy szukaniu miejsca tylko skrót klucza** (8 bajtów na wpis), a klucz porównuje, gdy
+   skrót się zgadza: tor z licznikami jest przez to o około jedną trzecią szybszy.
+
 ## Czego to nie zmienia
 
 - **Pozycje** (`FindAll`, grupy) przy dużym liczniku szukanym w dowolnym miejscu długiego napisu: wątek
   z wcześniejszego początku ma wyższe pierwszeństwo i większy licznik, więc nikogo nie dominuje, a zbiór
   liczników nie niesie pozycji grup. `.{0,65535}b` w `FindAll` na 70 000 znaków nadal kończy się błędem
-  `budget`. To samo ograniczenie co dotąd, nie nowe.
+  `budget`, gdy dopasowanie w napisie jest (gdy go nie ma, rozstrzyga punkt 7). To samo ograniczenie co
+  dotąd, nie nowe.
 - **Licznik dokładny o ciele dłuższym niż znak** (`(a|aa){12000}` na kilkunastu tysiącach znaków): wartości
   poniżej n są nieporównywalne, stanów jest tyle, ile wartości; zostaje limit stanów i błąd `budget`.
 - **Duże liczniki zagnieżdżone** (`(x{3000}y){3000}`): pętla wewnętrzna nie dostaje zbioru (punkt 4), działa

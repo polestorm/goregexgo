@@ -49,3 +49,7 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
   (`.{0,65535}`, `([^a]{0,1200}){0,70}`) or a body of one character (`x{3000}`): such expressions used to end
   with the error `budget` on long inputs and now answer in linear time. The numbers of steps of these calls
   change. Matching with positions (`FindAll`) is unchanged.
+- 2026-12-14: the comparison is measured again at `a4728be` (`docs/bench/2026-12-14-a4728be.tsv`).
+- 2026-12-14: for an expression with counters, matching with positions first asks whether there is a match at
+  all; `FindAll` on an input without a match no longer runs into the limit of states. The table of visited
+  counter states probes on a short hash, which makes matching with counters about a third faster.

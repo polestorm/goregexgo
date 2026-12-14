@@ -1,9 +1,11 @@
 # How the comparison is measured
 
 The comparison in the README comes from one tool, `tools/bench`, and one recorded result,
-[`docs/bench/2026-12-14-candidates.tsv`](bench/2026-12-14-candidates.tsv). Everything needed to repeat it is in
+[`docs/bench/2026-12-14-a4728be.tsv`](bench/2026-12-14-a4728be.tsv). Everything needed to repeat it is in
 this repository; the other engines are fetched by the `go` command as the modules pinned in
-`tools/bench/go.mod`. An earlier result with `regexp` alone is [`docs/bench/2026-12-14.tsv`](bench/2026-12-14.tsv).
+`tools/bench/go.mod`. Earlier results: [`2026-12-14-candidates.tsv`](bench/2026-12-14-candidates.tsv) (the same
+six engines, goregexgo at `1fd3de3`, before required characters and the work on large counters) and
+[`2026-12-14.tsv`](bench/2026-12-14.tsv) (`regexp` alone).
 
 ## Candidates
 
@@ -94,8 +96,11 @@ the differences the table reports are much larger than that, except where the ra
 - Only one machine and one architecture.
 - A geometric mean over the measured workloads flatters a candidate that failed the hard ones: `coregex` and
   `regexp2` are compared on fewer workloads than the others.
-- `coregex` answers two of the adversarial workloads in 10 ns: the expression needs a `b` and the text has
-  none. That is a real advantage on such inputs and says nothing about texts that do contain the character.
+- `coregex` and, since `a4728be`, goregexgo answer two of the adversarial workloads without matching: the
+  expression needs a `b` and the text has none. That is a real advantage on such inputs and says nothing about
+  texts that do contain the character.
+- The absolute times of the run at `a4728be` are about a fifth higher than those of the run at `1fd3de3` for
+  every candidate (the machine was warmer); the ratios are what the table reports.
 - `MatchString` of goregexgo answers from a table of transitions it builds while matching. In the groups other
   than `compile and validate` the table is warm, as it is in a program that matches many values against the
   same expression. The cost of building it is what `compile and validate` shows.

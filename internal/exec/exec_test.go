@@ -579,3 +579,42 @@ func TestLargeCounterAnswers(t *testing.T) {
 		}
 	}
 }
+
+// Tor z pozycjami dla programu z licznikami pyta najpierw, czy dopasowanie w ogóle jest: napis bez dopasowania
+// nie dochodzi do limitu stanów, a kroki obu przejść liczą się do jednego budżetu.
+// REQ: SAFE-011
+func TestPositionsAskFirst(t *testing.T) {
+	a := lit("a")
+	tree := cat(rep(group(1, rep(a, 1, 300)), 1, 300), lit("c"))
+	p := compile(t, tree, prog.Options{})
+	if p.Counters == 0 {
+		t.Fatal("the program has no counters")
+	}
+	m := New(p, Limits{})
+	input := strings.Repeat("a", 10000) + "bc"
+	if _, ok, err := m.Search(input, 0, -1); ok || err != nil {
+		t.Fatalf("without positions: %v, %v", ok, err)
+	}
+	asked := m.Steps()
+	if _, ok, err := m.Search(input, 0, 1); ok || err != nil || m.Steps() != asked {
+		t.Errorf("Search with positions: %v, %v, %d steps, the question alone takes %d", ok, err, m.Steps(), asked)
+	}
+	if all, err := m.FindAll(input, 1); len(all) != 0 || err != nil || m.Steps() != asked {
+		t.Errorf("FindAll: %d matches, %v, %d steps", len(all), err, m.Steps())
+	}
+	// Z dopasowaniem: pozycje jak dotąd, kroków więcej niż samo pytanie.
+	match := strings.Repeat("a", 40) + "c"
+	if _, _, err := m.Search(match, 0, -1); err != nil {
+		t.Fatal(err)
+	}
+	asked = m.Steps()
+	got, ok, err := m.Search(match, 0, 1)
+	if !ok || err != nil || !same(got, []int{0, 41, 0, 40}) || m.Steps() <= asked {
+		t.Errorf("Search with a match: %v, %v, %v, %d steps, the question alone takes %d", got, ok, err, m.Steps(), asked)
+	}
+	// Budżet obejmuje oba przejścia.
+	m.SetMaxSteps(asked + 10)
+	if _, _, err := m.Search(match, 0, 1); err == nil || err.Code != CodeBudget {
+		t.Errorf("budget for the question only: %v", err)
+	}
+}

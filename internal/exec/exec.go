@@ -343,6 +343,18 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 		ok, err := m.runDFA(s, from, full)
 		return nil, ok, err
 	}
+	if groups >= 0 && p.Counters > 0 {
+		// Program z licznikami: tor z pozycjami nie może usuwać wątków tak jak pytanie bez pozycji i na
+		// napisie bez dopasowania potrafi dojść do limitu stanów. Najpierw więc samo pytanie, czy dopasowanie
+		// jest; jego kroki liczą się do tego samego budżetu.
+		keep := m.keepSteps
+		m.keepSteps = true
+		_, ok, err := m.run(s, from, -1, full)
+		m.keepSteps = keep
+		if err != nil || !ok {
+			return nil, false, err
+		}
+	}
 	m.ncap = 2 * (groups + 1)
 	m.yesno = groups < 0
 	if p.Counters == 0 && groups >= 0 {
@@ -636,12 +648,12 @@ func (m *Machine) visited(list []thread, t *thread, depth int) bool {
 		}
 	}
 	if free != 0 {
-		slot, ok := m.dom.insert(&key)
+		slot, ok := m.dom.insert(&key, depth)
 		if !ok {
-			slot.val = int32(len(m.doms))
+			m.dom.vals[slot] = int32(len(m.doms))
 			m.doms = append(m.doms, domEntry{})
 		}
-		ei := slot.val
+		ei := m.dom.vals[slot]
 		e := &m.doms[ei]
 		w := 0
 		for i := 0; i < e.n; i++ {
@@ -673,7 +685,7 @@ func (m *Machine) visited(list []thread, t *thread, depth int) bool {
 			return false
 		}
 	}
-	_, dup := m.seenCnt.insert(&exact)
+	_, dup := m.seenCnt.insert(&exact, depth)
 	return dup
 }
 

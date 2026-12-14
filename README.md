@@ -13,19 +13,19 @@ other engine, so below 1 goregexgo is faster; in brackets the workloads in which
 
 | | `regexp` (Go 1.26.6) | `grafana/regexp` | `coregex` | `go-re2` | `regexp2` | Fastest |
 |---|---|---|---|---|---|---|
-| Validating short values against an expression | 0.25 (9 of 9) | 0.25 (9 of 9) | 0.06 (6 of 6)[^2] | 0.30 (9 of 9) | 0.17 (9 of 9) | 🥇 goregexgo |
-| Searching 1 MB of text for a match | 0.14 (6 of 7) | 0.15 (6 of 7) | 0.42 (5 of 7) | 0.74 (4 of 7) | 0.08 (7 of 7) | 🥇 goregexgo |
-| Finding all matches with their groups | 0.53 (2 of 3) | 0.50 (2 of 3) | 0.23 (2 of 3) | 0.75 (2 of 3) | 0.41 (3 of 3) | 🥇 goregexgo |
-| Counted repetition up to 1000 | 0.11 (4 of 4) | 0.11 (4 of 4) | 0.10 (3 of 3)[^2] | 0.73 (3 of 4) | 0.17 (4 of 4) | 🥇 goregexgo |
-| Expressions that are exponential for a backtracking engine | 0.04 (4 of 4) | 0.04 (4 of 4) | 11.61 (1 of 4) | 0.61 (4 of 4) | no result[^3] | 🥇 `coregex` |
-| Compiling an expression and using it a few times | 0.83 (5 of 9) | 0.86 (5 of 9) | 0.07 (6 of 6)[^2] | 0.06 (9 of 9) | 1.87 (2 of 9) | 🥇 `regexp2` |
+| Validating short values against an expression | 0.25 (9 of 9) | 0.25 (9 of 9) | 0.06 (6 of 6)[^2] | 0.29 (9 of 9) | 0.17 (9 of 9) | 🥇 goregexgo |
+| Searching 1 MB of text for a match | 0.15 (7 of 7) | 0.14 (7 of 7) | 0.41 (4 of 7) | 0.74 (4 of 7) | 0.08 (7 of 7) | 🥇 goregexgo |
+| Finding all matches with their groups | 0.58 (2 of 3) | 0.57 (2 of 3) | 0.24 (1 of 3) | 0.84 (2 of 3) | 0.45 (3 of 3) | 🥇 goregexgo |
+| Counted repetition up to 1000 | 0.04 (4 of 4) | 0.04 (4 of 4) | 0.10 (3 of 3)[^2] | 0.22 (3 of 4) | 0.06 (4 of 4) | 🥇 goregexgo |
+| Expressions that are exponential for a backtracking engine | below 0.01 (4 of 4) | below 0.01 (4 of 4) | 0.43 (2 of 4) | 0.02 (4 of 4) | no result[^3] | 🥇 goregexgo |
+| Compiling an expression and using it a few times | 0.90 (4 of 9) | 0.95 (3 of 9) | 0.08 (6 of 6)[^2] | 0.06 (9 of 9) | 2.00 (3 of 9) | 🥇 `regexp2` |
 | Back-references, `(a)\1` | no | no | no | no | yes | |
 | Counted repetition above 1000, `a{5000}` | no | no | no | no | not measured | |
 | Replacing, splitting, matching on bytes, named groups, Perl syntax | yes | yes | yes | yes | yes | goregexgo has none |
 
 [^1]: The candidates and their versions, the workloads, the tool and the method are in
     [docs/methodology.md](docs/methodology.md), the recorded result in
-    [docs/bench/2026-12-14-candidates.tsv](docs/bench/2026-12-14-candidates.tsv); `go run . -summary` in
+    [docs/bench/2026-12-14-a4728be.tsv](docs/bench/2026-12-14-a4728be.tsv); `go run . -summary` in
     `tools/bench` prints these numbers from it. One machine, one run of the tool.
 [^2]: `coregex` v0.12.24 is left out of the workloads where it gave no usable result: in two of the nine
     validation expressions its answers differ from those of the other five engines, and in two workloads one
@@ -54,15 +54,16 @@ What goregexgo is meant to give, and what it will not:
 
 Where it is weaker:
 
-- finding all matches when they are short and dense (every word of a text) is about a fifth slower than
+- finding all matches when they are short and dense (every word of a text) is about a quarter slower than
   `regexp` and half the speed of `coregex`, and compiling an expression that is then used only a few times can
-  be up to 1.8 times slower than `regexp`; `regexp2` compiles faster in seven of nine cases, up to 10 times;
+  be up to 2 times slower than `regexp`; `regexp2` compiles faster in six of nine cases, up to 19 times;
+- `coregex` answers `(a*)*b` on a text with no `b` in 10 ns, goregexgo in 160 ns (`regexp`: 180,000 ns);
 - searching a long text for an expression that begins with a class and not with a literal is slower than in
-  `go-re2` (up to 1.7 times) and in `coregex` (one workload 30 times);
+  `go-re2` (up to 2 times) and in `coregex` (one workload 33 times);
 - counted repetition too large to be copied (above about 2000 copies) is answered in linear time by
   `MatchString` when it has a range (`.{0,65535}`) or a body of one character (`x{3000}`); an exact large count
-  of a longer body (`(a|aa){12000}`), and `FindAll` with a large counter searched for anywhere in a long input,
-  can still end with the error `budget` instead of a result;
+  of a longer body (`(a|aa){12000}`), and `FindAll` with a large counter that does match somewhere in a long
+  input, can still end with the error `budget` instead of a result;
 - a compiled expression keeps a table of up to 1 MB for each goroutine matching with it at the same time;
 - only two flavours, and no replacing or splitting: `regexp` is a general library, this is not;
 - until the family has its own Unicode tables, the character categories come from the `unicode` package of Go
@@ -133,7 +134,7 @@ libraries that will use the engine.
 `go-re2`, `regexp2`): the same expression written for each, inputs generated from a fixed seed, the answers
 compared with those of goregexgo, the median of five runs. The workloads, the
 commands and what the comparison does not show are in [docs/methodology.md](docs/methodology.md); the recorded
-result is [docs/bench/2026-12-14-candidates.tsv](docs/bench/2026-12-14-candidates.tsv).
+result is [docs/bench/2026-12-14-a4728be.tsv](docs/bench/2026-12-14-a4728be.tsv).
 
 ## Documentation
 
