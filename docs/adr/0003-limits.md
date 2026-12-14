@@ -40,17 +40,22 @@ z licznikami do 2 147 483 647, mieszczą się w wartościach poniżej: żaden ni
 | zagnieżdżenie liczników w stanie wątku | 8 (od ADR 0004; wcześniej 4) | kompilator | stała, nie limit do ustawienia (ADR 0002) |
 | kroki wywołania w torze z nawrotami | 16 777 216 | dopasowanie | ADR 0004 |
 | stany na pozycję (`MaxStates`) | 16 384 | dopasowanie | najgorszy przypadek do błędu około 1,3 s na pomiarze wyżej; wyrażenie bez dużych liczników nigdy go nie osiąga |
-| kroki jednego wywołania (`MaxSteps`) | bez limitu | dopasowanie | tor bez nawrotów ma czas ograniczony przez (długość + 1) × `MaxStates`; budżet kroków dla odwołań wstecznych ustali etap 3 |
+| kroki jednego wywołania (`MaxSteps`), tor bez nawrotów | 67 108 864 + 32 na bajt napisu (zmiana z 2026-12-14, niżej; wcześniej bez limitu) | dopasowanie | zwykłe wyrażenie (do 32 stanów na pozycję) nie wyczerpie go na napisie żadnej długości; wyrażenie z tysiącami stanów na pozycję kończy się po około 2 s |
 
 Wywołujący zmienia `MaxStates` i `MaxSteps` przez `Regexp.WithLimits`. Limity parsera i kompilatora nie mają
 jeszcze publicznych ustawień; dojdą, gdy odbiorca (goxpath3go, goxsdgo) pokaże taką potrzebę.
 
 ## Znane ograniczenie
 
-Prosty licznik z dużym maksimum, np. `.{0,65535}`, na napisie dłuższym niż limit stanów daje dziś błąd `budget`,
-choć odpowiedź dałoby się policzyć tanio: ciało jest jednym znakiem, więc zbiór osiągalnych wartości licznika
-jest przedziałem i mógłby być jednym stanem. To optymalizacja do rozważenia w etapie 5 (pomiar wydajności);
-do tego czasu odbiorca, który spodziewa się takich wzorców, podnosi `MaxStates`.
+Poprawione 2026-12-14 po pomiarze sesji goxsdgo (pierwotny opis mówił o każdym dopasowaniu). Prosty licznik
+z dużym maksimum, np. `.{0,65535}b` albo `a{1,65535}b`, daje błąd `budget` wtedy, gdy wyrażenie **szuka
+dopasowania w dowolnym miejscu** napisu dłuższego niż limit stanów: każda pozycja startu ma własną wartość
+licznika, więc na jednej pozycji napisu żyje tyle stanów, ile znaków wstecz sięga licznik. Zmierzone na 70 000
+znaków: błąd po 1,3 s. Nie dotyczy to dopasowania całego napisu (odmiana XSD: `.{0,65535}` na 70 000 znaków
+odpowiada w 10 ms) ani wyrażenia XPath zakotwiczonego na początku (`^.{0,65535}b`: 5 ms), bo wtedy start jest
+jeden. Odpowiedź dałoby się policzyć tanio także przy szukaniu: ciało jest jednym znakiem, więc zbiór
+osiągalnych wartości licznika jest przedziałem i mógłby być jednym stanem. To optymalizacja do rozważenia
+w etapie 5; do tego czasu odbiorca, który spodziewa się takich wzorców, podnosi `MaxStates`.
 
 ## Rozstrzygnięcia
 
@@ -61,3 +66,11 @@ do tego czasu odbiorca, który spodziewa się takich wzorców, podnosi `MaxState
    Granica jest jednak wysoka: wyrażenie z dużym licznikiem, które trzyma liczbę stanów tuż pod limitem, na
    napisie z miliona znaków może pracować rzędu minut (szacunek z pomiaru wyżej, około 10⁸ kroków na sekundę;
    niezmierzone wprost). Odbiorca, który przyjmuje obce wzorce i długie napisy, ustawia `MaxSteps`.
+3. **Zmiana rozstrzygnięcia 2 (2026-12-14).** Sesja goxpath3go zmierzyła 16,4 s w jednym wywołaniu dla
+   `(a?){500}a{500}b` na 100 000 znaków, w granicach limitu stanów. Właściciel: „16 s to za długo czekania”.
+   Tor bez nawrotów dostaje domyślny budżet kroków: 2²⁶ (67 108 864) plus 32 na każdy bajt napisu. Część
+   zależna od długości sprawia, że wyrażenie o najwyżej 32 stanach na pozycję nie dostanie błędu na napisie
+   żadnej długości; stała część to około 2 s na najwolniejszej ścieżce (stany z licznikami, około 35 mln kroków
+   na sekundę na Macu właściciela). Ten sam przypadek kończy się teraz błędem `budget` po około 2 s. Wartość
+   ujemna `MaxSteps` przywraca brak budżetu.
+

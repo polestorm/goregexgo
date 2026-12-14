@@ -399,6 +399,69 @@ func TestBacktracking(t *testing.T) {
 	}
 }
 
+// Budżet kroków podawany na wywołanie i liczba wykonanych kroków (prośba goxpath3go: obliczenie z własnym
+// budżetem odlicza od niego kroki dopasowania).
+// REQ: SAFE-004
+func TestStepsPerCall(t *testing.T) {
+	re := mustXPath(t, "(a?){50}a{50}b", "")
+	input := strings.Repeat("a", 2000)
+	ok, steps, err := re.MatchStringSteps(input, 0)
+	if ok || err != nil || steps < 2000 {
+		t.Fatalf("no limit: %v, %d steps, %v", ok, steps, err)
+	}
+	if _, again, _ := re.MatchStringSteps(input, 0); again != steps {
+		t.Errorf("steps differ between calls: %d and %d", steps, again)
+	}
+	_, used, err := re.MatchStringSteps(input, steps/2)
+	if code(err) != CodeBudget || used < steps/2 || used > steps/2+1 {
+		t.Errorf("half of the steps: %d used, %v", used, err)
+	}
+	if ok, _, err := re.MatchStringSteps(input, steps); ok || err != nil {
+		t.Errorf("exactly enough steps: %v, %v", ok, err)
+	}
+	// Budżet wywołania nie zostaje w wyrażeniu.
+	if ok, err := re.MatchString(input); ok || err != nil {
+		t.Errorf("after a call with a budget: %v, %v", ok, err)
+	}
+	all, total, err := mustXPath(t, `(\w)\1`, "").FindAllSteps("aabbcdee", 0)
+	if err != nil || len(all) != 3 || total == 0 {
+		t.Errorf("FindAllSteps: %v, %d, %v", all, total, err)
+	}
+	if _, _, err := mustXPath(t, `(\w)\1`, "").FindAllSteps("aabbcdee", total-1); code(err) != CodeBudget {
+		t.Errorf("FindAllSteps one step short: %v", err)
+	}
+	// Wyrażenie z odwołaniem: budżet ujemny zdejmuje domyślne 2^24 kroków.
+	back := mustXPath(t, `^(\w+)\1x`, "")
+	long := strings.Repeat("ab", 20000)
+	if ok, _, err := back.MatchStringSteps(long, -1); ok || err != nil {
+		t.Errorf("unlimited: %v, %v", ok, err)
+	}
+	if ok, err := back.MatchString(long); ok || err != nil {
+		t.Errorf("default budget on 40 kB: %v, %v", ok, err)
+	}
+}
+
+// Domyślny budżet kroków toru bez nawrotów (zgłoszenie goxpath3go: 16 s w jednym wywołaniu): wyrażenie
+// z tysiącami stanów na pozycję kończy się błędem po 2^26 kroków i 32 na bajt napisu, a zwykłe wyrażenie na
+// długim napisie budżetu nie dotyka.
+// REQ: SAFE-004, SAFE-009
+func TestDefaultStepBudget(t *testing.T) {
+	plain := mustXPath(t, "(a|aa)*b|[0-9]{3}x", "")
+	long := strings.Repeat("a", 4_000_000)
+	if ok, steps, err := plain.MatchStringSteps(long, 0); ok || err != nil || steps > 32*int64(len(long)) {
+		t.Errorf("ordinary expression on 4 MB: %v, %d steps, %v", ok, steps, err)
+	}
+	if testing.Short() {
+		return
+	}
+	heavy := mustXPath(t, "(a?){500}a{500}b", "")
+	input := strings.Repeat("a", 100000)
+	ok, steps, err := heavy.MatchStringSteps(input, 0)
+	if want := int64(1<<26 + 32*len(input)); ok || code(err) != CodeBudget || steps < want || steps > want+1 {
+		t.Errorf("heavy expression: %v, %d steps, %v", ok, steps, err)
+	}
+}
+
 // REQ: SAFE-004, SAFE-009
 func TestBudgetError(t *testing.T) {
 	re, err := CompileXSD("(a|aa){1,2000000}b", XSDOptions{})

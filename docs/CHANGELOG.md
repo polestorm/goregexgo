@@ -25,3 +25,10 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
   rules for empty iterations are now applied exactly, and identically with and without backtracking. A
   comparison of the two ways of matching found rare cases in which the matcher of stage 1 chose a different
   match. Such repetitions now count towards the nesting limit, which is eight instead of four.
+- 2026-12-14: `MatchStringSteps` and `FindAllSteps` take a budget of steps for one call and report the steps
+  used, so that a caller with a budget of its own can bound and account for matching. An exact comparison of a
+  back-reference now costs one step for every 16 bytes instead of one for every character. Both come from
+  connecting the engine to `goxpath3go`.
+- 2026-12-14: matching without backtracking has a default budget of steps too: 67,108,864 plus 32 for every
+  byte of the input. An expression that keeps thousands of states alive at every position now ends with the
+  error `budget` after about two seconds instead of running for much longer.

@@ -20,8 +20,11 @@ odmian XPath 3.1 i XSD 1.0, daje drzewo), publiczny pakiet `regex` (`CompileXPat
 1 002 z 1 002. Przy okazji poprawiony tor bez nawrotów (pętle o pustym ciele są zawsze pętlami z licznikiem,
 zagnieżdżenie do 8; ADR 0004, „Uzupełnienie po implementacji”). CI wstrzymane (odstępstwa niżej). Kampanie:
 `FuzzMatch` na `f60c400` na P16 i fuzzery etapu 2 na `aca5ffe` na pgx2 (zlecone 2026-12-14); wyniki do
-`docs/test-log.md`. Fuzzery etapu 3 (`FuzzTracks`, `FuzzMatch`, `FuzzCompileMatch`) zlecone po commicie etapu 3. **Następny krok: etap 4** (podłączenie w goxpath3go
-i goxsdgo: prośby do ich sesji, nie edytujemy ich stąd).
+`docs/test-log.md`. Fuzzery etapu 3 (`FuzzTracks`, `FuzzMatch`, `FuzzCompileMatch`) zlecone po commicie etapu 3. **Etap 4 w toku**: goxpath3go podłączyło wariant (1 343 z 1 343 na pięciu zestawach QT3, drzewo robocze u nich,
+czeka na ich commit i nasz tag); po ich zgłoszeniu doszły `MatchStringSteps`/`FindAllSteps` i tańsze liczenie
+porównania odwołania (niezacommitowane). goxsdgo zmierzyło wariant w kopii poza repozytorium (zestaw W3C bez różnic w werdyktach); podłączenie czeka na
+decyzję właściciela o zależności publicznego repozytorium od prywatnego modułu. Sesje:
+XPATH3, XSD (`ListAgents`); ich repozytoriów stąd nie edytujemy.
 
 Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`, `docs/adr/0003-limits.md` i `docs/adr/0004-back-references.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
 `docs/adr/open-questions.md`; `docs/brief.md` to założenia sprzed ADR 0001.

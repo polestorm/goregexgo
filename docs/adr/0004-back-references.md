@@ -100,3 +100,19 @@ regułą „powtórzenie nieobowiązkowe, które niczego nie zużyło, odpada”
 
 Wynik: 1 002 z 1 002 przypadków `fn/matches.re.xml`; tory zgadzają się ze sobą i z interpreterem wzorcowym na
 czterech zarodkach po 150 000 drzew (bez odwołań i z odwołaniami).
+
+## Uzupełnienie po podłączeniu w goxpath3go (2026-12-14)
+
+Sesja goxpath3go podłączyła silnik jako wariant i zgłosiła dwie rzeczy dotyczące budżetu:
+
+6. **Budżet na wywołanie i liczba kroków.** Odbiorca ma własny budżet obliczenia i musi móc przerwać długie
+   dopasowanie także w torze bez nawrotów (zmierzył 16,4 s dla `(a?){500}a{500}b` na 100 000 znaków, w granicach
+   limitu stanów). Doszły `Regexp.MatchStringSteps` i `Regexp.FindAllSteps`: budżet kroków podany na to jedno
+   wywołanie i liczba wykonanych kroków w wyniku, także przy błędzie. Liczba kroków zależy tylko od wyrażenia,
+   napisu i wersji biblioteki. Dopasowania z `context.Context` nie dodajemy: przerwanie zależne od zegara
+   dawałoby wynik zależny od maszyny.
+7. **Koszt porównania odwołania** (zmiana pkt 6 decyzji). Porównanie bez flagi `i` jest porównaniem bajtów,
+   dużo tańszym niż krok programu, a liczone po kroku na znak wyczerpywało budżet na zwykłym wyrażeniu
+   (`^(\w+)\1x` na 40 kB: błąd po 3 ms). Teraz: porównanie, które odpada na długości albo na pierwszym bajcie,
+   nie kosztuje nic ponad krok instrukcji; pozostałe kosztuje krok na każde zaczęte 16 bajtów. Z flagą `i` nadal
+   krok na znak. Ten sam przypadek mieści się teraz w budżecie domyślnym.

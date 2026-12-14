@@ -99,13 +99,14 @@ type Limits struct {
 	// MaxStates bounds the number of states (a place in the expression together with the values of its
 	// counters) visited at one position of the input. An expression without large counted repetitions never
 	// reaches the default limit; one with them may, and matching then returns an error with [CodeBudget].
-	// Matching takes at most (length of the input + 1) × MaxStates steps.
 	MaxStates int
 	// MaxSteps bounds the total number of steps of one call of MatchString or FindAll (for FindAll: of all its
-	// matches together). For an expression without back-references the default is no limit, because MaxStates
-	// already bounds the work. For an expression with a back-reference, which is matched by backtracking, the
-	// default is 16777216 steps; a negative value removes the bound and with it the guarantee that the call
-	// returns in bounded time.
+	// matches together). For an expression without back-references the default is 67108864 steps plus 32 for
+	// every byte of the input: an ordinary expression never reaches it on an input of any length, and one that
+	// keeps thousands of states alive at every position stops after about two seconds. For an expression with a
+	// back-reference, which is matched by backtracking, the default is 16777216 steps. A negative value removes
+	// the bound; without back-references the work is then still bounded by MaxStates times the length of the
+	// input, with back-references by nothing.
 	MaxSteps int64
 }
 
@@ -179,16 +180,35 @@ func wrap(err *exec.Error) error {
 // MatchString reports whether the expression matches s: some part of s for the XPath flavour, the whole of s
 // for the XSD flavour. An error is an *[Error] with the code [CodeBudget].
 func (re *Regexp) MatchString(s string) (bool, error) {
-	m := re.machines.Get().(*exec.Machine)
+	ok, _, err := re.MatchStringSteps(s, 0)
+	return ok, err
+}
+
+// MatchStringSteps is [Regexp.MatchString] with a budget of steps for this call, and it reports the number of
+// steps the call took, also when it returns an error. A caller with a budget for a whole computation passes
+// what is left of it and subtracts what was used. A maxSteps of zero means the limit of the expression
+// ([Limits]), a negative one no limit. The number of steps depends only on the expression, the input and the
+// version of the library, not on the machine.
+func (re *Regexp) MatchStringSteps(s string, maxSteps int64) (matched bool, steps int64, err error) {
+	m := re.machine(maxSteps)
 	defer re.machines.Put(m)
 	var ok bool
-	var err *exec.Error
+	var xerr *exec.Error
 	if re.whole {
-		_, ok, err = m.Full(s, -1)
+		_, ok, xerr = m.Full(s, -1)
 	} else {
-		_, ok, err = m.Search(s, 0, -1)
+		_, ok, xerr = m.Search(s, 0, -1)
 	}
-	return ok, wrap(err)
+	return ok, m.Steps(), wrap(xerr)
+}
+
+func (re *Regexp) machine(maxSteps int64) *exec.Machine {
+	m := re.machines.Get().(*exec.Machine)
+	if maxSteps == 0 {
+		maxSteps = re.limits.MaxSteps
+	}
+	m.SetMaxSteps(maxSteps)
+	return m
 }
 
 // FindAll returns the successive non-overlapping matches in s, each as pairs of byte offsets: the start and
@@ -197,17 +217,24 @@ func (re *Regexp) MatchString(s string) (bool, error) {
 // that touches the end of the previous match is left out. For the XSD flavour the result is the whole input
 // or nothing. An error is an *[Error] with the code [CodeBudget].
 func (re *Regexp) FindAll(s string) ([][]int, error) {
-	m := re.machines.Get().(*exec.Machine)
+	all, _, err := re.FindAllSteps(s, 0)
+	return all, err
+}
+
+// FindAllSteps is [Regexp.FindAll] with a budget of steps for this call, for all matches together, and it
+// reports the number of steps the call took; see [Regexp.MatchStringSteps].
+func (re *Regexp) FindAllSteps(s string, maxSteps int64) (matches [][]int, steps int64, err error) {
+	m := re.machine(maxSteps)
 	defer re.machines.Put(m)
 	if re.whole {
 		caps, ok, err := m.Full(s, re.prog.NumGroups)
 		if err != nil || !ok {
-			return nil, wrap(err)
+			return nil, m.Steps(), wrap(err)
 		}
-		return [][]int{caps}, nil
+		return [][]int{caps}, m.Steps(), nil
 	}
-	all, err := m.FindAll(s, re.prog.NumGroups)
-	return all, wrap(err)
+	all, xerr := m.FindAll(s, re.prog.NumGroups)
+	return all, m.Steps(), wrap(xerr)
 }
 
 // Backtracks reports whether the expression is matched by backtracking under a step budget, which is the case

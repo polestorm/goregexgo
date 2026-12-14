@@ -92,8 +92,8 @@ func (m *Machine) try(s string, start int, full bool) (bool, *Error) {
 	pc, pos := p.Start, start
 	for {
 		m.steps++
-		if m.maxSteps > 0 && m.steps > m.maxSteps {
-			return false, &Error{CodeBudget, fmt.Sprintf("matching took more than %d steps", m.maxSteps)}
+		if m.stepLimit > 0 && m.steps > m.stepLimit {
+			return false, &Error{CodeBudget, fmt.Sprintf("matching took more than %d steps", m.stepLimit)}
 		}
 		inst := &p.Insts[pc]
 		ok := true
@@ -218,15 +218,22 @@ func (m *Machine) try(s string, start int, full bool) (bool, *Error) {
 
 // backref dopasowuje na pozycji pos ciąg znaków s[lo:hi], który ostatnio dopasowała grupa. Grupa, która nie
 // brała udziału w dopasowaniu (albo jest jeszcze otwarta), daje napis pusty (F&O 3.1, 5.6.1). Zwraca pozycję za
-// dopasowaniem. Porównanie liczy się do budżetu: krok na znak.
+// dopasowaniem. Porównanie liczy się do budżetu: z flagą i krok na znak; bez niej, gdy pierwszy bajt się zgadza,
+// krok na każde zaczęte 16 bajtów (porównanie bajtów jest o tyle tańsze od kroku programu; pomiar w ADR 0004).
 func (m *Machine) backref(s string, pos, lo, hi int, fold bool) (int, bool) {
 	if lo < 0 || hi < lo {
 		return pos, true
 	}
 	if !fold {
 		n := hi - lo
-		m.steps += int64(n)
-		if pos+n > len(s) || s[pos:pos+n] != s[lo:hi] {
+		if n == 0 {
+			return pos, true
+		}
+		if pos+n > len(s) || s[pos] != s[lo] {
+			return pos, false
+		}
+		m.steps += int64(n+15) / 16
+		if s[pos:pos+n] != s[lo:hi] {
 			return pos, false
 		}
 		return pos + n, true

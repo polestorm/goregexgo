@@ -37,6 +37,14 @@ type Error struct {
 
 func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }
 
+// Domyślny budżet kroków jednego wywołania w torze bez nawrotów (ADR 0003, zmiana z 2026-12-14): stała część
+// i dodatek na każdy bajt napisu, żeby zwykłe wyrażenie na długim napisie nigdy go nie wyczerpało, a wyrażenie
+// z tysiącami stanów na pozycję kończyło się po około dwóch sekundach zamiast po kilkunastu.
+const (
+	DefaultSteps        = 1 << 26
+	DefaultStepsPerByte = 32
+)
+
 // DefaultMaxStates to domyślny limit stanów na jednej pozycji napisu (docs/adr/0003-limits.md: najgorszy
 // przypadek pracuje do błędu około 1,3 s).
 const DefaultMaxStates = 1 << 14
@@ -46,9 +54,9 @@ type Limits struct {
 	// MaxStates ogranicza liczbę stanów (instrukcja i wartości liczników) odwiedzanych na jednej pozycji
 	// napisu. Program, którego Cost mieści się w limicie, nigdy go nie przekroczy.
 	MaxStates int
-	// MaxSteps ogranicza łączną liczbę kroków jednego wywołania (Search, Full albo całego FindAll). W torze bez
-	// nawrotów domyślnie bez limitu, bo liczbę kroków ogranicza już MaxStates razy długość napisu; w torze
-	// z nawrotami wartość domyślna to DefaultBacktrackSteps.
+	// MaxSteps ogranicza łączną liczbę kroków jednego wywołania (Search, Full albo całego FindAll). Wartość
+	// domyślna w torze bez nawrotów to DefaultSteps plus DefaultStepsPerByte na bajt napisu, w torze
+	// z nawrotami DefaultBacktrackSteps.
 	MaxSteps int64
 }
 
@@ -77,7 +85,8 @@ type stateKey struct {
 type Machine struct {
 	p         *prog.Prog
 	maxStates int
-	maxSteps  int64
+	maxSteps  int64 // ustawienie: zero to wartość domyślna toru, wartość ujemna to brak budżetu
+	stepLimit int64 // budżet bieżącego wywołania; zero to brak
 	steps     int64
 
 	clist, nlist []thread
@@ -101,15 +110,30 @@ func New(p *prog.Prog, lim Limits) *Machine {
 	}
 	if p.Backtrack {
 		m.bt = newBacktracker(p)
-		if m.maxSteps == 0 {
-			m.maxSteps = DefaultBacktrackSteps
-		}
 		return m
 	}
 	if p.Counters > 0 {
 		m.seenCnt = map[stateKey]struct{}{}
 	}
 	return m
+}
+
+// SetMaxSteps ustawia budżet kroków następnych wywołań, tak jak Limits.MaxSteps: zero to wartość domyślna toru,
+// wartość ujemna to brak budżetu.
+func (m *Machine) SetMaxSteps(n int64) { m.maxSteps = n }
+
+// budget ustala budżet kroków wywołania na napisie s.
+func (m *Machine) budget(s string) {
+	switch {
+	case m.maxSteps > 0:
+		m.stepLimit = m.maxSteps
+	case m.maxSteps < 0:
+		m.stepLimit = 0
+	case m.bt != nil:
+		m.stepLimit = DefaultBacktrackSteps
+	default:
+		m.stepLimit = DefaultSteps + DefaultStepsPerByte*int64(len(s))
+	}
 }
 
 // Steps podaje liczbę kroków (odwiedzin stanu) ostatniego wywołania Search albo Full, a Peak największą liczbę
@@ -153,6 +177,7 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 	if !m.keepSteps {
 		m.steps = 0
 	}
+	m.budget(s)
 	if from < 0 || from > len(s) || p.MinLen > int64(len(s)-from) {
 		return nil, false, nil
 	}
@@ -254,8 +279,8 @@ func (m *Machine) add(list *[]thread, t thread, s string, pos int) *Error {
 		if m.maxStates > 0 && m.states > m.maxStates {
 			return &Error{CodeBudget, fmt.Sprintf("matching needs more than %d states at one position", m.maxStates)}
 		}
-		if m.maxSteps > 0 && m.steps > m.maxSteps {
-			return &Error{CodeBudget, fmt.Sprintf("matching took more than %d steps", m.maxSteps)}
+		if m.stepLimit > 0 && m.steps > m.stepLimit {
+			return &Error{CodeBudget, fmt.Sprintf("matching took more than %d steps", m.stepLimit)}
 		}
 		switch inst.Op {
 		case prog.InstChar, prog.InstMatch:
