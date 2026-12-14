@@ -1,6 +1,6 @@
 # ADR 0005: Wydajność — automat z tablicą przejść, kopie liczników, przeskok do początku dopasowania
 
-Status: proponowany (2026-12-14); zaimplementowany w drzewie roboczym, czeka na przyjęcie przez właściciela
+Status: przyjęty (2026-12-14, właściciel: „przyjmuję proponowane ADR”); zaimplementowany w `1fd3de3`
 
 ## Kontekst
 
@@ -73,7 +73,9 @@ klasy równoważności znaków) i własne pomiary; kodu ani opisów cudzych siln
   od historii maszyny); testy `TestAutomatonAgrees`, `TestAutomatonLimits`, rozszerzone `check` w teście
   różnicowym (cały napis bez pozycji, szukanie od środka napisu).
 
-## Do decyzji właściciela
+## Rozstrzygnięcia właściciela (2026-12-14)
 
-1. Przyjęcie tego ADR, w tym zmiany znaczenia kroku (punkt 2) i progu kopii 2 048 (punkt 4).
-2. Kandydaci do porównania poza `regexp` (pytanie 6): żadnego innego silnika w Go jeszcze nie mierzymy.
+1. ADR przyjęty, w tym zmiana znaczenia kroku (punkt 2) i próg kopii 2 048 (punkt 4).
+2. Kandydaci do porównania poza `regexp` (pytanie 6): „możesz też sprawdzić inne biblioteki, jeżeli istnieją”.
+   `tools/bench` mierzy od tego dnia także `grafana/regexp`, `coregex`, `go-re2` i `regexp2`, uruchamiane jako
+   czarne skrzynki (kodu nie czytamy); wersje i wyniki: `docs/methodology.md`.

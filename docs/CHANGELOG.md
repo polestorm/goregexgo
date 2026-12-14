@@ -41,3 +41,5 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
   measures time: a transition costs the same steps whether it was computed or found in the table.
 - 2026-12-14: `tools/bench` compares the engine with Go's `regexp`; the method is in `docs/methodology.md` and
   the first recorded result in `docs/bench/`.
+- 2026-12-14: `tools/bench` also measures `grafana/regexp`, `coregex`, `go-re2` and `regexp2`
+  (`docs/bench/2026-12-14-candidates.tsv`); the README table compares all five.

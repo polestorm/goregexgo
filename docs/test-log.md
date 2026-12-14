@@ -21,3 +21,12 @@ No release, no fuzzing campaign and no corpus run yet (2026-12-14).
 
 The binary was built with coverage instrumentation (the log starts with "gathering baseline coverage"). No
 failing input was written, so no seed came back to the repository; the station's fuzz cache was removed.
+
+| Fuzzer | Commit | Station | From – to | Wall clock | Processes | Core-hours | Executions | New inputs | Failures |
+|---|---|---|---|---|---|---|---|---|---|
+| `internal/parse:FuzzParse` | `aca5ffe` | pgx2 (linux/arm64, GB10) | 2026-12-14 15:52 – 20:41 | 4 h 48 min | 9 of 18 | 24 (4.8 h × 9 × 10/18: only the 10 fast cores count) | 8,040,965,190 | 908 | none |
+| `regex:FuzzCompileMatch` | `aca5ffe` | pgx2 (linux/arm64, GB10) | 2026-12-14 15:52 – 20:41 | 4 h 48 min | 9 of 18 | 24 (4.8 h × 9 × 10/18) | 5,516,852,138 | 1,369 | none |
+
+Both fuzzers ran at the same time, 18 processes together. Both binaries were built with coverage
+instrumentation. No failing input was written, so no seed came back to the repository; the station's fuzz cache
+was removed (2026-12-14 21:05).

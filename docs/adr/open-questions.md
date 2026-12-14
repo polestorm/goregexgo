@@ -31,7 +31,7 @@ w jego punktach:
 | 3 | na start pakiet `unicode` z Go za `internal/unitab`, własne tablice z `gounicodego` później | pkt 10 |
 | 4 | napisy, pozycje w bajtach; zamiana i dzielenie u odbiorców; `[]byte` i strumień poza v0.1.0 | pkt 9 |
 | 5 | publikacje naukowe tak; artykuły z kodem konkretnej implementacji (np. seria o RE2) nie | pkt 13 |
-| 6 | `regexp` z Go na pewno. **Otwarte**: pozostali kandydaci i publiczny wsad, do ustalenia przed etapem 5 | pkt 14 |
+| 6 | `regexp` z Go na pewno. Rozstrzygnięte 2026-12-14 (ADR 0005): wsad generuje `tools/bench` z ustalonego zarodka; pozostali kandydaci to `grafana/regexp`, `coregex`, `go-re2` i `regexp2` (właściciel: „możesz też sprawdzić inne biblioteki, jeżeli istnieją”) | pkt 14 |
 | 7 | pakiet `regex` | pkt 2 |
 
 ## Nowe pytania

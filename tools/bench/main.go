@@ -1,4 +1,6 @@
-// Command bench measures goregexgo against the regexp package of Go on a fixed set of expressions and inputs.
+// Command bench measures goregexgo against the regexp package of Go and other regular expression engines
+// usable from Go on a fixed set of expressions and inputs. The other engines are run as they are published;
+// their code is not read (docs/provenance.md).
 // Every input is generated here from a fixed seed, so a run needs nothing but this repository. The method is
 // described in docs/methodology.md.
 //
@@ -7,23 +9,30 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"math"
 	"os"
 	"regexp"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/coregx/coregex"
+	"github.com/dlclark/regexp2"
+	grafana "github.com/grafana/regexp"
 	"github.com/polestorm/goregexgo/regex"
+	re2 "github.com/wasilibs/go-re2"
 )
 
 // workload is one expression with its inputs. Both candidates run with their default limits. Pattern is written in the flavour named by Flavor; Go is the
-// same expression for the regexp package (for the XSD flavour anchored at both ends).
+// same expression in the syntax of the regexp package, which the other candidates accept as well (for the XSD
+// flavour anchored at both ends).
 type workload struct {
 	Name    string
 	Group   string // validate, search, findall, counters, adversarial
@@ -130,7 +139,7 @@ func workloads() []workload {
 			}, junk)),
 		xsd("account number", `[A-Z]{2}[0-9]{2}[0-9A-Z]{10,30}`, `[A-Z]{2}[0-9]{2}[0-9A-Z]{10,30}`,
 			values(&r, n, func(r *rng) string { return r.pick(upper, 2) + r.pick(digits, 2+10+r.intn(20)) }, junk)),
-		xsd("token of name characters", `\i\c*`, `[\pL_:][\pL\p{Nd}._:\-]*`,
+		xsd("token of name characters", `\i\c*`, `[\p{L}_:][\p{L}\p{Nd}._:\-]*`,
 			values(&r, n, func(r *rng) string { return r.pick(lower, 1) + r.pick(lower+digits+"_-", r.intn(24)) }, func(r *rng) string { return r.pick(digits, 1) + r.pick(lower, 5) })),
 		xsd("text up to 256 characters", `.{1,256}`, `.{1,256}`,
 			values(&r, n, func(r *rng) string { return r.pick(lower+" ", 1+r.intn(256)) }, func(r *rng) string { return r.pick(lower+" ", 257+r.intn(100)) })),
@@ -171,82 +180,135 @@ func workloads() []workload {
 	return w
 }
 
-type candidate struct {
-	name string
-	// prepare compiles the workload and returns a function that runs it once and reports a checksum of the
-	// answers (matches found), so that candidates can be compared.
-	prepare func(w workload) (func() int, error)
+// engine is a compiled expression of one candidate.
+type engine interface {
+	match(s string) (bool, error)
+	// findAll returns a checksum of all matches: for each, the number of groups including the whole match
+	// plus the start and the end of the whole match.
+	findAll(s string) (int, error)
 }
+
+type candidate struct {
+	name    string
+	version string // module path whose version goes into the header; empty for the Go release and this repository
+	compile func(w workload) (engine, error)
+}
+
+type ours struct{ re *regex.Regexp }
+
+func (e ours) match(s string) (bool, error) { return e.re.MatchString(s) }
+func (e ours) findAll(s string) (int, error) {
+	all, err := e.re.FindAll(s)
+	sum := 0
+	for _, m := range all {
+		sum += len(m)/2 + m[0] + m[1]
+	}
+	return sum, err
+}
+
+// stdlike is the part of the API of regexp that the candidates modelled on it share.
+type stdlike interface {
+	MatchString(s string) bool
+	FindAllStringSubmatchIndex(s string, n int) [][]int
+}
+
+type std struct{ re stdlike }
+
+func (e std) match(s string) (bool, error) { return e.re.MatchString(s), nil }
+func (e std) findAll(s string) (int, error) {
+	sum := 0
+	for _, m := range e.re.FindAllStringSubmatchIndex(s, -1) {
+		sum += len(m)/2 + m[0] + m[1]
+	}
+	return sum, nil
+}
+
+// backtracking is regexp2. It has no bound on time, so every match gets a timeout; a workload that reaches it
+// is reported as "timeout". Its positions count characters, which on the inputs here (ASCII) equals bytes.
+type backtracking struct{ re *regexp2.Regexp }
+
+func (e backtracking) match(s string) (bool, error) { return e.re.MatchString(s) }
+func (e backtracking) findAll(s string) (int, error) {
+	sum := 0
+	m, err := e.re.FindStringMatch(s)
+	for m != nil && err == nil {
+		sum += m.GroupCount() + m.Index + m.Index + m.Length
+		m, err = e.re.FindNextMatch(m)
+	}
+	return sum, err
+}
+
+const timeout = 5 * time.Second
 
 func candidates() []candidate {
 	return []candidate{
-		{"goregexgo", func(w workload) (func() int, error) {
-			var re *regex.Regexp
-			var err error
+		{"goregexgo", "", func(w workload) (engine, error) {
 			if w.Flavor == "xsd" {
-				re, err = regex.CompileXSD(w.Pattern, regex.XSDOptions{})
-			} else {
-				flags, ok := regex.ParseFlags(w.Flags)
-				if !ok {
-					return nil, fmt.Errorf("flags %q", w.Flags)
-				}
-				re, err = regex.CompileXPath(w.Pattern, flags)
+				re, err := regex.CompileXSD(w.Pattern, regex.XSDOptions{})
+				return ours{re}, err
 			}
-			if err != nil {
-				return nil, err
+			flags, ok := regex.ParseFlags(w.Flags)
+			if !ok {
+				return nil, fmt.Errorf("flags %q", w.Flags)
 			}
-			return func() int {
-				sum := 0
-				if w.Cold {
-					re, _ = regex.CompileXSD(w.Pattern, regex.XSDOptions{})
-				}
-				for _, s := range w.Inputs {
-					if w.FindAll {
-						all, err := re.FindAll(s)
-						if err != nil {
-							panic(err)
-						}
-						for _, m := range all {
-							sum += len(m)/2 + m[0] + m[1]
-						}
-						continue
-					}
-					ok, err := re.MatchString(s)
-					if err != nil {
-						panic(err)
-					}
-					if ok {
-						sum++
-					}
-				}
-				return sum
-			}, nil
+			re, err := regex.CompileXPath(w.Pattern, flags)
+			return ours{re}, err
 		}},
-		{"regexp", func(w workload) (func() int, error) {
+		{"regexp", "", func(w workload) (engine, error) {
 			re, err := regexp.Compile(w.Go)
+			return std{re}, err
+		}},
+		{"grafana/regexp", "github.com/grafana/regexp", func(w workload) (engine, error) {
+			re, err := grafana.Compile(w.Go)
+			return std{re}, err
+		}},
+		{"coregex", "github.com/coregx/coregex", func(w workload) (engine, error) {
+			re, err := coregex.Compile(w.Go)
+			return std{re}, err
+		}},
+		{"go-re2", "github.com/wasilibs/go-re2", func(w workload) (engine, error) {
+			re, err := re2.Compile(w.Go)
+			return std{re}, err
+		}},
+		{"regexp2", "github.com/dlclark/regexp2", func(w workload) (engine, error) {
+			re, err := regexp2.Compile(w.Go, regexp2.RE2)
 			if err != nil {
 				return nil, err
 			}
-			return func() int {
-				sum := 0
-				if w.Cold {
-					re = regexp.MustCompile(w.Go)
-				}
-				for _, s := range w.Inputs {
-					if w.FindAll {
-						for _, m := range re.FindAllStringSubmatchIndex(s, -1) {
-							sum += len(m)/2 + m[0] + m[1]
-						}
-						continue
-					}
-					if re.MatchString(s) {
-						sum++
-					}
-				}
-				return sum
-			}, nil
+			re.MatchTimeout = timeout
+			return backtracking{re}, nil
 		}},
 	}
+}
+
+// pass runs the workload once on a compiled expression (or, for a cold workload, compiles it first) and returns
+// the checksum of the answers.
+func pass(c candidate, w workload, e engine) (int, error) {
+	if w.Cold {
+		var err error
+		if e, err = c.compile(w); err != nil {
+			return 0, err
+		}
+	}
+	sum := 0
+	for _, s := range w.Inputs {
+		if w.FindAll {
+			n, err := e.findAll(s)
+			if err != nil {
+				return 0, err
+			}
+			sum += n
+			continue
+		}
+		ok, err := e.match(s)
+		if err != nil {
+			return 0, err
+		}
+		if ok {
+			sum++
+		}
+	}
+	return sum, nil
 }
 
 type result struct {
@@ -254,16 +316,32 @@ type result struct {
 	allocs int64
 	bytes  int64
 	sum    int
+	fail   string // why there is no measurement: "no compile", "timeout" or "error"
 }
 
-func measure(run func() int, runs int) result {
-	var res result
+func measure(c candidate, w workload, runs int) result {
+	e, err := c.compile(w)
+	if err != nil {
+		return result{fail: "no compile"}
+	}
+	// One pass outside the measurement: a candidate that fails or takes longer than the timeout is not measured.
+	start := time.Now()
+	sum, err := pass(c, w, e)
+	if err != nil || time.Since(start) > timeout {
+		if err == nil || strings.Contains(err.Error(), "timeout") {
+			return result{fail: "timeout"}
+		}
+		return result{fail: "error"}
+	}
+	res := result{sum: sum}
 	times := make([]float64, 0, runs)
 	for range runs {
 		b := testing.Benchmark(func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				res.sum = run()
+				if _, err = pass(c, w, e); err != nil {
+					b.Fatal(err)
+				}
 			}
 		})
 		times = append(times, float64(b.T.Nanoseconds())/float64(b.N))
@@ -274,9 +352,27 @@ func measure(run func() int, runs int) result {
 	return res
 }
 
+// versions lists the versions of the candidates that are modules, from the build information of this binary.
+func versions(cands []candidate) string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	var out []string
+	for _, c := range cands {
+		for _, d := range info.Deps {
+			if c.version != "" && d.Path == c.version {
+				out = append(out, c.name+" "+d.Version)
+			}
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
 func main() {
 	runs := flag.Int("runs", 5, "runs per measurement; the median is reported")
 	filter := flag.String("filter", "", "only workloads whose group or name contains this text")
+	only := flag.String("candidates", "", "only these candidates besides goregexgo, separated by commas")
 	tsv := flag.String("tsv", "", "also write the raw result to this file")
 	note := flag.String("note", "", "text for the header of the result: the commit and the machine")
 	summary := flag.String("summary", "", "print the ratios of this recorded result by group and exit")
@@ -289,14 +385,21 @@ func main() {
 		return
 	}
 	cands := candidates()
+	if *only != "" {
+		cands = slices.DeleteFunc(cands, func(c candidate) bool {
+			return c.name != "goregexgo" && !slices.Contains(strings.Split(*only, ","), c.name)
+		})
+	}
 	var out strings.Builder
 	fmt.Fprintf(&out, "# %s, %s/%s, %s, %d runs, median; %s\n", time.Now().UTC().Format("2006-01-02"), runtime.GOOS, runtime.GOARCH, runtime.Version(), *runs, *note)
-	fmt.Fprintln(&out, "# ns: nanoseconds for one pass over the inputs of the workload; ratio: goregexgo ns divided by regexp ns")
+	fmt.Fprintf(&out, "# candidates: goregexgo (this repository), regexp (the Go release), %s\n", versions(cands))
+	fmt.Fprintln(&out, "# ns: nanoseconds for one pass over the inputs of the workload; a word in place of a number: no measurement")
+	fmt.Fprintln(&out, "# (no compile: the candidate rejects the expression; timeout: one pass takes more than 5 s; differs: another answer than goregexgo)")
 	fmt.Fprint(&out, "group\tworkload\tinput bytes")
 	for _, c := range cands {
 		fmt.Fprintf(&out, "\t%s ns\t%s allocs\t%s bytes", c.name, c.name, c.name)
 	}
-	fmt.Fprint(&out, "\tratio\n")
+	fmt.Fprintln(&out)
 	failed := false
 	for _, w := range workloads() {
 		if !strings.Contains(w.Group, *filter) && !strings.Contains(w.Name, *filter) {
@@ -307,24 +410,29 @@ func main() {
 			size += len(s)
 		}
 		line := fmt.Sprintf("%s\t%s\t%d", w.Group, w.Name, size)
-		var rs []result
-		for _, c := range cands {
-			run, err := c.prepare(w)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "%s: %s: %v\n", w.Name, c.name, err)
-				os.Exit(1)
+		var first result
+		for i, c := range cands {
+			r := measure(c, w, *runs)
+			if i == 0 {
+				first = r
+				if r.fail != "" {
+					fmt.Fprintf(os.Stderr, "%s: goregexgo: %s\n", w.Name, r.fail)
+					os.Exit(1)
+				}
 			}
-			r := measure(run, *runs)
-			rs = append(rs, r)
+			if r.fail == "" && r.sum != first.sum {
+				fmt.Fprintf(os.Stderr, "%s: %s answers %d, goregexgo %d\n", w.Name, c.name, r.sum, first.sum)
+				r.fail = "differs"
+				failed = failed || c.name == "regexp"
+			}
+			if r.fail != "" {
+				line += fmt.Sprintf("\t%s\t\t", r.fail)
+				continue
+			}
 			line += fmt.Sprintf("\t%.0f\t%d\t%d", r.ns, r.allocs, r.bytes)
 		}
-		if rs[0].sum != rs[1].sum {
-			fmt.Fprintf(os.Stderr, "%s: answers differ: %d and %d\n", w.Name, rs[0].sum, rs[1].sum)
-			failed = true
-		}
-		line += fmt.Sprintf("\t%.2f\n", rs[0].ns/rs[1].ns)
-		fmt.Print(line)
-		out.WriteString(line)
+		fmt.Println(line)
+		out.WriteString(line + "\n")
 	}
 	if *tsv != "" {
 		if err := os.WriteFile(*tsv, []byte(out.String()), 0o644); err != nil {
@@ -337,44 +445,69 @@ func main() {
 	}
 }
 
-// summarize reads a recorded result and prints, for every group of workloads, how many there are, in how many
-// goregexgo is the faster one, and the smallest, the geometric mean and the largest of the ratios.
+// summarize reads a recorded result and prints, for every other candidate and every group of workloads: the
+// number of workloads, how many the candidate has no measurement for, in how many of the measured ones
+// goregexgo is the faster one, and the smallest, the geometric mean and the largest ratio (time of goregexgo
+// divided by time of the candidate, so below 1 goregexgo is faster).
 func summarize(file string) error {
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return err
 	}
-	type group struct {
-		name   string
-		ratios []float64
-	}
-	var groups []*group
+	var names []string
+	type key struct{ cand, group string }
+	ratios := map[key][]float64{}
+	missing := map[key]int{}
+	var groups []string
 	for _, line := range strings.Split(string(data), "\n") {
 		f := strings.Split(line, "\t")
-		if strings.HasPrefix(line, "#") || len(f) < 10 || f[0] == "group" {
+		if strings.HasPrefix(line, "#") || len(f) < 6 {
 			continue
 		}
-		ours, err1 := strconv.ParseFloat(f[3], 64)
-		theirs, err2 := strconv.ParseFloat(f[6], 64)
-		if err1 != nil || err2 != nil {
+		if f[0] == "group" {
+			for i := 3; i < len(f); i += 3 {
+				names = append(names, strings.TrimSuffix(f[i], " ns"))
+			}
+			continue
+		}
+		if !slices.Contains(groups, f[0]) {
+			groups = append(groups, f[0])
+		}
+		ours, err := strconv.ParseFloat(f[3], 64)
+		if err != nil {
 			return fmt.Errorf("line %q is not a result", line)
 		}
-		if len(groups) == 0 || groups[len(groups)-1].name != f[0] {
-			groups = append(groups, &group{name: f[0]})
-		}
-		g := groups[len(groups)-1]
-		g.ratios = append(g.ratios, ours/theirs)
-	}
-	fmt.Println("group\tworkloads\tgoregexgo faster\tsmallest ratio\tgeometric mean\tlargest ratio")
-	for _, g := range groups {
-		faster, logs := 0, 0.0
-		for _, r := range g.ratios {
-			if r < 1 {
-				faster++
+		for i := 1; i < len(names) && 3+3*i < len(f); i++ {
+			k := key{names[i], f[0]}
+			theirs, err := strconv.ParseFloat(f[3+3*i], 64)
+			if err != nil {
+				missing[k]++
+				continue
 			}
-			logs += math.Log(r)
+			ratios[k] = append(ratios[k], ours/theirs)
 		}
-		fmt.Printf("%s\t%d\t%d\t%.2f\t%.2f\t%.2f\n", g.name, len(g.ratios), faster, slices.Min(g.ratios), math.Exp(logs/float64(len(g.ratios))), slices.Max(g.ratios))
+	}
+	if len(names) < 2 {
+		return errors.New("no candidates in the result")
+	}
+	fmt.Println("candidate\tgroup\tworkloads\tnot measured\tgoregexgo faster\tsmallest ratio\tgeometric mean\tlargest ratio")
+	for _, name := range names[1:] {
+		for _, g := range groups {
+			k := key{name, g}
+			rs := ratios[k]
+			if len(rs) == 0 {
+				fmt.Printf("%s\t%s\t%d\t%d\t\t\t\t\n", name, g, missing[k], missing[k])
+				continue
+			}
+			faster, logs := 0, 0.0
+			for _, r := range rs {
+				if r < 1 {
+					faster++
+				}
+				logs += math.Log(r)
+			}
+			fmt.Printf("%s\t%s\t%d\t%d\t%d\t%.2f\t%.2f\t%.2f\n", name, g, len(rs)+missing[k], missing[k], faster, slices.Min(rs), math.Exp(logs/float64(len(rs))), slices.Max(rs))
+		}
 	}
 	return nil
 }

@@ -26,12 +26,12 @@ porównania odwołania (niezacommitowane). goxsdgo zmierzyło wariant w kopii po
 decyzję właściciela o zależności publicznego repozytorium od prywatnego modułu. Sesje:
 XPATH3, XSD (`ListAgents`); ich repozytoriów stąd nie edytujemy.
 
-**Etap 5 w toku** (2026-12-14): ADR 0005 (wydajność) **proponowany, zaimplementowany**: automat z tablicą
+**Etap 5 w toku** (2026-12-14): ADR 0005 (wydajność) **przyjęty**: automat z tablicą
 przejść dla `MatchString` (`internal/exec/dfa.go`, klasy znaków w `internal/prog/classes.go`), kopie liczników do
 2 048 instrukcji, przeskok do początku dopasowania (`internal/prog/first.go`), tor z pozycjami bez liczników
 (`internal/exec/slim.go`). `tools/bench` + `docs/methodology.md` + `docs/bench/2026-12-14.tsv`: szybciej niż
-`regexp` w 29 z 36 pomiarów. Zostaje: przyjęcie ADR 0005, kandydaci poza `regexp` (pytanie 6), duże liczniki
-(słownik stanów), fuzzing kandydata, CI, tag. Właściciel upubliczni repozytorium, gdy powiemy, że się nadaje.
+`regexp` w 29 z 36 pomiarów. Zostaje: duże liczniki
+(słownik stanów), fuzzing kandydata, CI, tag. Etap 5 zacommitowany jako `1fd3de3`; fuzzery (`FuzzMatch`, `FuzzTracks`, `FuzzCompileMatch`, `FuzzParse`, po 24 h rdzenia) zlecone na pgx2: `goregexgo-1fd3de3`. Właściciel upubliczni repozytorium, gdy powiemy, że się nadaje.
 
 Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`, `docs/adr/0003-limits.md`, `docs/adr/0004-back-references.md` i `docs/adr/0005-performance.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
 `docs/adr/open-questions.md`; `docs/brief.md` to założenia sprzed ADR 0001.
@@ -69,6 +69,11 @@ Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`,
   (własny), z wierszem w `docs/provenance.md`; nie edytujemy ich stąd: prośby do ich sesji.
 
 ## Odstępstwa od reguł wspólnych
+
+- **`tools/bench/go.mod` ma `go 1.26.0`, nie `go 1.26`** (2026-12-14): dwaj kandydaci porównania
+  (`grafana/regexp`, `go-re2`) wymagają 1.26.0 i polecenie `go` nie przyjmuje wtedy krótszego zapisu. To nadal
+  Go 1.26; `TestModuleFiles` dopuszcza ten zapis tylko w `tools/`. Potwierdzone przez właściciela
+  2026-12-14 („tak”). `coregex` jest przypięty do v0.12.24, ostatniej wersji dla Go 1.26 (nowsze wymagają 1.27).
 
 - **CI wstrzymane** (decyzja właściciela z 2026-12-14, pytanie 11): workflow `test` jest wyłączony na GitHubie
   (`gh workflow disable test.yml`), bo darmowe minuty konta są wyczerpane; włączamy i sprawdzamy przy

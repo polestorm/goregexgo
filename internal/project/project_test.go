@@ -259,7 +259,9 @@ func TestModuleFiles(t *testing.T) {
 				t.Errorf("go.mod of the library has a require directive: %q", line)
 			}
 		}
-		if version != "1.26" {
+		// Moduł narzędzia z zależnościami może mieć „1.26.0”: tyle wymagają niektórzy kandydaci porównania,
+		// a polecenie go nie przyjmuje wtedy krótszego zapisu (odstępstwo w .claude/CLAUDE.md).
+		if version != "1.26" && !(version == "1.26.0" && strings.HasPrefix(mod, "tools/")) {
 			t.Errorf("%s: go directive %q, want 1.26", mod, version)
 		}
 	}

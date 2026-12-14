@@ -7,24 +7,30 @@ no cgo and no dependencies outside the standard library.
 **Not released.** Both flavours compile and match, including back-references, but nothing has been tagged, the
 engine is not yet a dependency of the libraries it is written for, and the API may still change.
 
-Compared with the `regexp` package of Go 1.26.6 (time of goregexgo divided by time of `regexp`, so below 1
-goregexgo is faster; 2026-12-14, Apple M4)[^1]:
+Compared with five other engines for Go (geometric mean of the time of goregexgo divided by the time of the
+other engine, so below 1 goregexgo is faster; in brackets the workloads in which goregexgo is faster;
+2026-12-14, Apple M4)[^1]:
 
-| | Workloads | goregexgo faster in | Smallest ratio | Geometric mean | Largest ratio | |
+| | `regexp` (Go 1.26.6) | `grafana/regexp` | `coregex` | `go-re2` | `regexp2` | Fastest |
 |---|---|---|---|---|---|---|
-| Validating short values against an expression | 9 | 9 | 0.09 | 0.25 | 0.58 | 🥇 goregexgo |
-| Searching 1 MB of text for a match | 7 | 6 | 0.06 | 0.15 | 1.02 | 🥇 goregexgo |
-| Finding all matches with their groups | 3 | 2 | 0.27 | 0.53 | 1.24 | 🥇 goregexgo |
-| Counted repetition up to 1000 | 4 | 4 | 0.07 | 0.12 | 0.20 | 🥇 goregexgo |
-| Expressions that are exponential for a backtracking engine | 4 | 4 | 0.01 | 0.04 | 0.09 | 🥇 goregexgo |
-| Compiling an expression and using it a few times | 9 | 4 | 0.31 | 0.93 | 1.81 | about equal |
-| Back-references, `(a)\1` | | | | | | goregexgo only |
-| Counted repetition above 1000, `a{5000}` | | | | | | goregexgo only |
-| Replacing, splitting, matching on bytes, named groups, Perl syntax | | | | | | `regexp` only |
+| Validating short values against an expression | 0.25 (9 of 9) | 0.25 (9 of 9) | 0.06 (6 of 6)[^2] | 0.30 (9 of 9) | 0.17 (9 of 9) | 🥇 goregexgo |
+| Searching 1 MB of text for a match | 0.14 (6 of 7) | 0.15 (6 of 7) | 0.42 (5 of 7) | 0.74 (4 of 7) | 0.08 (7 of 7) | 🥇 goregexgo |
+| Finding all matches with their groups | 0.53 (2 of 3) | 0.50 (2 of 3) | 0.23 (2 of 3) | 0.75 (2 of 3) | 0.41 (3 of 3) | 🥇 goregexgo |
+| Counted repetition up to 1000 | 0.11 (4 of 4) | 0.11 (4 of 4) | 0.10 (3 of 3)[^2] | 0.73 (3 of 4) | 0.17 (4 of 4) | 🥇 goregexgo |
+| Expressions that are exponential for a backtracking engine | 0.04 (4 of 4) | 0.04 (4 of 4) | 11.61 (1 of 4) | 0.61 (4 of 4) | no result[^3] | 🥇 `coregex` |
+| Compiling an expression and using it a few times | 0.83 (5 of 9) | 0.86 (5 of 9) | 0.07 (6 of 6)[^2] | 0.06 (9 of 9) | 1.87 (2 of 9) | 🥇 `regexp2` |
+| Back-references, `(a)\1` | no | no | no | no | yes | |
+| Counted repetition above 1000, `a{5000}` | no | no | no | no | not measured | |
+| Replacing, splitting, matching on bytes, named groups, Perl syntax | yes | yes | yes | yes | yes | goregexgo has none |
 
-[^1]: The workloads, the tool and the method are in [docs/methodology.md](docs/methodology.md), the recorded
-    result in [docs/bench/2026-12-14.tsv](docs/bench/2026-12-14.tsv); `go run . -summary` in `tools/bench`
-    prints this table from it. Only `regexp` is measured so far, on one machine.
+[^1]: The candidates and their versions, the workloads, the tool and the method are in
+    [docs/methodology.md](docs/methodology.md), the recorded result in
+    [docs/bench/2026-12-14-candidates.tsv](docs/bench/2026-12-14-candidates.tsv); `go run . -summary` in
+    `tools/bench` prints these numbers from it. One machine, one run of the tool.
+[^2]: `coregex` v0.12.24 is left out of the workloads where it gave no usable result: in two of the nine
+    validation expressions its answers differ from those of the other five engines, and in two workloads one
+    pass took more than 5 s. Newer versions of `coregex` need Go 1.27 and were not measured.
+[^3]: `regexp2` backtracks; each of the four workloads took more than the 5 s allowed for one pass.
 
 ## Why goregexgo
 
@@ -48,8 +54,13 @@ What goregexgo is meant to give, and what it will not:
 
 Where it is weaker:
 
-- finding all matches when they are short and dense (every word of a text) is about a quarter slower than
-  `regexp`, and compiling an expression that is then used only a few times can be up to 1.8 times slower;
+- finding all matches when they are short and dense (every word of a text) is about a fifth slower than
+  `regexp` and half the speed of `coregex`, and compiling an expression that is then used only a few times can
+  be up to 1.8 times slower than `regexp`; `regexp2` compiles faster in seven of nine cases, up to 10 times;
+- there is no check for a character the match cannot do without: `coregex` answers `(a*)*b` on a text with
+  no `b` at once, about 1,400 times faster than goregexgo, which reads the text (in linear time);
+- searching a long text for an expression that begins with a class and not with a literal is slower than in
+  `go-re2` (up to 1.7 times) and in `coregex` (one workload 30 times);
 - counted repetition too large to be copied (above about 2000 copies) is matched with counters kept in a
   dictionary of states, which is slow, and when such an expression is searched for anywhere in a long input
   the answer can be the error `budget` instead of a result;
@@ -64,7 +75,7 @@ Where it is weaker:
 |---|---|
 | `regex/` | the public package |
 | `internal/` | the flavour parser, Unicode tables, and the core: character sets, expression tree, compiler, matcher; project-wide tests |
-| `tools/` | separate modules: `fetch` downloads and verifies the test data of `testdata/sources.json`, `gentables` generates the Unicode block and XML name tables, `bench` measures the engine against Go's `regexp` |
+| `tools/` | separate modules: `fetch` downloads and verifies the test data of `testdata/sources.json`, `gentables` generates the Unicode block and XML name tables, `bench` measures the engine against Go's `regexp` and four other engines |
 | `testdata/` | the manifest of fetched files and the list of known failures of the QT3 test set |
 | `requirements/` | the requirements, each with an identifier that tests refer to |
 | `docs/adr/` | decisions; `0001` is the scope and the criteria of the first release |
@@ -119,10 +130,11 @@ libraries that will use the engine.
 
 ## How the comparison was measured
 
-`tools/bench` runs 36 workloads on goregexgo and on Go's `regexp`: the same expression written for each, inputs
-generated from a fixed seed, the answers of the two compared, the median of five runs. The workloads, the
+`tools/bench` runs 36 workloads on goregexgo and on five other engines (`regexp`, `grafana/regexp`, `coregex`,
+`go-re2`, `regexp2`): the same expression written for each, inputs generated from a fixed seed, the answers
+compared with those of goregexgo, the median of five runs. The workloads, the
 commands and what the comparison does not show are in [docs/methodology.md](docs/methodology.md); the recorded
-result is [docs/bench/2026-12-14.tsv](docs/bench/2026-12-14.tsv).
+result is [docs/bench/2026-12-14-candidates.tsv](docs/bench/2026-12-14-candidates.tsv).
 
 ## Documentation
 

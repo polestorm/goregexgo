@@ -33,6 +33,10 @@ Their source code is not read and not copied. They may be run as black boxes, as
 - the regular expression code of XPath, XQuery, XSLT and XSD processors (Saxon, BaseX, eXist, Xerces, libxml2 and
   the rest of the list in the provenance file of `goxpath3go`).
 
+The comparison tool `tools/bench` runs four of them as published modules (`grafana/regexp`, `coregx/coregex`,
+`wasilibs/go-re2`, `dlclark/regexp2`), through their documented API only. They are dependencies of that tool, a
+separate module, and never of the library.
+
 The Go standard library is a public source that we use as a dependency; its code is not transcribed. The library
 code of this module does not import `regexp` at all (`TestLibraryImports`).
 
