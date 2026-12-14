@@ -1,0 +1,8 @@
+goregexgo
+Copyright 2026 Michał Głębowski
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The repository contains no material by other authors yet. Data the code will be generated from (the Unicode
+Character Database) and test data that is fetched, not committed (the W3C test suites), will be listed here with
+their licences when they arrive; docs/provenance.md names the planned sources.

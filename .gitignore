@@ -1,2 +1,8 @@
+.DS_Store
+/.claude/*
+!/.claude/CLAUDE.md
+# wyniki robocze narzędzi; liczby publikowane trafiają do docs/results/
 out/
 *.test
+# dane pobierane według manifestu nie trafiają do repozytorium
+/testdata/fetched/

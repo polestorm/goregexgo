@@ -18,3 +18,25 @@ dopisujemy z datą, decyzję przenosimy do ADR.
 6. **Tabela porównania w README**: z kim się porównujemy (`regexp` z Go na pewno; inne silniki w Go do ustalenia)
    i na jakim publicznym wsadzie.
 7. **Nazwa pakietu**: `regex` (kolizja nazwy z niczym w bibliotece standardowej, ale blisko `regexp`) czy inna.
+
+## Odpowiedzi
+
+2026-12-14: właściciel przyjął ADR 0001 („przyjmuję ADR 0001, zacznij etap 0”), a z nim rekomendacje zapisane
+w jego punktach:
+
+| Pytanie | Rozstrzygnięcie | ADR 0001 |
+|---|---|---|
+| 1 | dwa tory: bez nawrotów dla wyrażeń bez odwołań, nawracanie z budżetem kroków dla wyrażeń z odwołaniami | pkt 5 i 6 |
+| 2 | odmiana RE2 albo Perla nie w v0.1.0; rdzeń ma jej nie wykluczać. **Otwarte**: czy i kiedy po v0.1.0 | pkt 3 |
+| 3 | na start pakiet `unicode` z Go za `internal/unitab`, własne tablice z `gounicodego` później | pkt 10 |
+| 4 | napisy, pozycje w bajtach; zamiana i dzielenie u odbiorców; `[]byte` i strumień poza v0.1.0 | pkt 9 |
+| 5 | publikacje naukowe tak; artykuły z kodem konkretnej implementacji (np. seria o RE2) nie | pkt 13 |
+| 6 | `regexp` z Go na pewno. **Otwarte**: pozostali kandydaci i publiczny wsad, do ustalenia przed etapem 5 | pkt 14 |
+| 7 | pakiet `regex` | pkt 2 |
+
+## Nowe pytania
+
+8. **Liczniki bez kopiowania** (ADR 0001, pkt 8): sposób rozstrzyga ADR 0002 po prototypie i pomiarze w etapie 1.
+9. **Wartości domyślne limitów i budżetu kroków** (ADR 0001, pkt 6 i 7): do zmierzenia w etapie 1.
+10. **XSD 1.1** (dodatek G): osobny etap po v0.1.0 czy w v0.1.0, jeśli różnice okażą się drobne? Do sprawdzenia
+    z tekstem rekomendacji w etapie 2.
