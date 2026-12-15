@@ -62,9 +62,9 @@ szybkością idą do v0.2.0 (`docs/roadmap.md`, „Po v0.1.0”). Cudzych silnik
 (właściciel: „ok, nie zaglądamy”). Przed tagiem: zielone CI i powtórzony pomiar `tools/bench` na kodzie wydania
 (zrobiony 11:00–11:28 na `0cb6e9e`, `docs/bench/2026-12-15-0cb6e9e.tsv`; README, metodologia i `docs/testing.md`
 podmienione). CI zielone na `0cb6e9e` (6 z 6, pierwszy raz Windows); tablice bloków są dwie, wybierane warunkiem
-budowania (Go 1.26: Unicode 15.0.0, Go 1.27: 17.0.0). XSD czeka tylko na tag. Do zebrania: P16
-`goregexgo-a4728be` (do ok. 15:09). Tag i wpis w `Projects/polestorm/README.md` dopiero na wyraźne polecenie
-właściciela.
+budowania (Go 1.26: Unicode 15.0.0, Go 1.27: 17.0.0). XSD czeka tylko na tag. Kampania P16
+`goregexgo-a4728be` zebrana (4 × 24 h rdzenia, bez znalezisk); żadna kampania nie biegnie. **v0.1.0 wydane 2026-12-15** na polecenie właściciela
+(podpisany tag, wpis w `Projects/polestorm/README.md`); następne jest v0.2.0 (szybkość, `docs/roadmap.md`).
 
 Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`, `docs/adr/0003-limits.md`, `docs/adr/0004-back-references.md`, `docs/adr/0005-performance.md` i `docs/adr/0006-required-character-and-large-counters.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
 `docs/adr/open-questions.md`; `docs/brief.md` to założenia sprzed ADR 0001.

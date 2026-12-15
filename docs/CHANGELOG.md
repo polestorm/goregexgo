@@ -5,6 +5,22 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.1.0 (2026-12-15)
+
+The first release: the regular expressions of XPath 3.1 and of XML Schema 1.0, compiled to one program and
+matched without backtracking unless the expression has a back-reference. The public package is `regex`; its
+exported API is recorded in `api/regex.txt`. The tag is signed.
+
+The library code is that of commit `a5f6397`; the later commits add tests and documents, and a block table for
+Go 1.27 behind a build constraint (a program built with Go 1.26 is byte for byte the same). The four fuzzers
+ran for 96 core-hours on that code with coverage guidance and without a finding, and for 432 core-hours counting
+the campaigns on its earlier commits (`docs/test-log.md`). The test workflow passes with Go 1.26 and Go 1.27 on
+Linux, macOS and Windows. Known limits and the places where other engines are faster are in the README.
+
+The entries below are the history of this release, oldest first.
+
 - 2026-12-14: project skeleton (stage 0): scope and release criteria (ADR 0001), requirements with a coverage
   test, checks that the library imports neither `regexp` nor anything outside the standard library. No engine yet.
 - 2026-12-14: the matching core without back-references (stage 1, internal packages, no public API yet):

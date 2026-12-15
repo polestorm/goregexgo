@@ -22,6 +22,8 @@ dopisujemy je z datą, gdy etap 1 pokaże tempo.
 
 ## Po v0.1.0
 
+**v0.1.0 wydane 2026-12-15** (podpisany tag; kod biblioteki z `a5f6397`). Etap 5 zakończony.
+
 Decyzja właściciela z 2026-12-15: „wydajemy v0.1.0 z obecnym kodem, poprawki w v0.2.0”. Kod v0.1.0 to kod
 `a5f6397` (późniejsze commity zmieniają tylko testy i dokumenty). Do v0.2.0, każda zmiana z ADR, powtórzonym
 pomiarem `tools/bench` i nowym fuzzingiem, w tej kolejności:
