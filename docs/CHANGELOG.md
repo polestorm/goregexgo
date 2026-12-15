@@ -53,3 +53,10 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
 - 2026-12-14: for an expression with counters, matching with positions first asks whether there is a match at
   all; `FindAll` on an input without a match no longer runs into the limit of states. The table of visited
   counter states probes on a short hash, which makes matching with counters about a third faster.
+- 2026-12-15: ADR 0006 accepted. The release candidate `a5f6397` was fuzzed for 24 core-hours with each of the
+  four fuzzers, no finding (test log).
+- 2026-12-15: tests only, no change of the library: the public API is recorded in `api/regex.txt` and compared
+  with the code; the error catalogue `docs/errors.md` is checked against the constants; every exported
+  identifier must have a documentation comment; a digest of the results of a fixed set of expressions and
+  inputs is checked on every platform and with several goroutines. A test of `internal/prog` no longer fails
+  to compile on 32-bit platforms.

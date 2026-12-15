@@ -5,12 +5,12 @@ test `TestRequirementsCovered` (`internal/project`) sprawdza pokrycie w obie str
 
 | Prefiks | Plik | Zakres | Etap | Status |
 |---|---|---|---|---|
-| `API` | `api.md` | reguły repozytorium, API, kody błędów | 0, 1, 2 | częściowo przyjęte |
+| `API` | `api.md` | reguły repozytorium, API, kody błędów | 0, 1, 2, 5 | przyjęte |
 | `CORE` | `core.md` | drzewo wyrażenia, program, dopasowanie, grupy, liczniki, kotwice | 1, 3 | przyjęte |
 | `SAFE` | `safety.md` | gwarancja czasu, budżet kroków, limity | 1, 2, 3 | przyjęte |
 | `XP` | `xpath.md` | odmiana XPath 3.1 (F&O 5.6) | 2, 3 | przyjęte |
 | `XSD` | `xsd.md` | odmiana XSD 1.0 (Part 2, dodatek F) | 2, 4 | przyjęte poza zestawem W3C |
-| `DET` | `determinism.md` | powtarzalność wyniku, wersja Unicode | 2, 5 | częściowo przyjęte |
+| `DET` | `determinism.md` | powtarzalność wyniku, wersja Unicode | 2, 5 | przyjęte |
 
 ## Szkic a wymaganie przyjęte
 

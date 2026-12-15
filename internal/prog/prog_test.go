@@ -85,6 +85,9 @@ func TestLimits(t *testing.T) {
 
 // REQ: CORE-001
 func TestInvalidTrees(t *testing.T) {
+	// Zmienna, nie stała: na platformie 32-bitowej MaxRepeat+1 nie mieści się w int i jako stała nie
+	// skompilowałoby się; tam suma zawija się do liczby ujemnej, którą kompilator też odrzuca.
+	maxRepeat := syntax.MaxRepeat
 	for name, tree := range map[string]*syntax.Node{
 		"nil":                    nil,
 		"nil child":              syntax.Concat(a, nil),
@@ -94,7 +97,7 @@ func TestInvalidTrees(t *testing.T) {
 		"group without a child":  {Op: syntax.OpGroup, Index: 1},
 		"negative minimum":       rep(a, -1, 2),
 		"maximum below minimum":  rep(a, 3, 2),
-		"maximum too large":      rep(a, 0, syntax.MaxRepeat+1),
+		"maximum too large":      rep(a, 0, maxRepeat+1),
 		"repeat of two":          {Op: syntax.OpRepeat, Sub: []*syntax.Node{a, a}},
 		"unknown kind":           {Op: 99},
 	} {

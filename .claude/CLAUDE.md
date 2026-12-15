@@ -49,6 +49,14 @@ jednym fuzzerze (decyzja właściciela z 2026-12-14: dzielić kampanię na stacj
 `goregexgo-a5f6397-4` (`FuzzParse`, 6 proc. × 4 h, po pierwszym). Zadanie z kolejki M5 Pro wycofane przed
 startem (`queue.sh --drop`).
 
+**Stan 2026-12-15:** ADR 0006 przyjęty (`fbc3aac`). Kampanie `c380d13`, `1fd3de3` i kandydat `a5f6397` (4 × 24 h
+rdzenia) zebrane do `docs/test-log.md`, bez znalezisk; biegnie jeszcze P16 `goregexgo-a4728be` (do ok. 15:09).
+Szkice wymagań API-005 do API-008, DET-001, DET-003 przyjęte z testami w `regex/api_test.go` (wzorzec API
+w `api/regex.txt`, skrót wyników taki sam na darwin/arm64, linux/arm64, linux/amd64, linux/386); XSD-004 zostaje
+szkicem. Kod biblioteki bez zmian od `a5f6397`. Do wydania zostaje: upublicznienie, włączenie CI (pierwszy
+przebieg na Windows), podpisany tag v0.1.0, wpis w `Projects/polestorm/README.md` i temat `gogo`. Stacja `m4`
+tylko na wyraźne `--on m4` (decyzja właściciela z 2026-12-15, globalny `CLAUDE.md`).
+
 Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`, `docs/adr/0003-limits.md`, `docs/adr/0004-back-references.md`, `docs/adr/0005-performance.md` i `docs/adr/0006-required-character-and-large-counters.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
 `docs/adr/open-questions.md`; `docs/brief.md` to założenia sprzed ADR 0001.
 

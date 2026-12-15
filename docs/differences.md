@@ -11,5 +11,8 @@ cases below; in each of them the difference is intended.
 | Counted repetition above 1000, for example `a{5000}` | supported up to 2147483647 | rejected when the pattern is compiled | ADR 0002 |
 | A pattern whose counters need more states at one input position than the limit | error `budget` while matching | such patterns are rejected when compiled, by the limit on program size | ADR 0002, point 3 |
 
-Dated 2026-12-14, for the code of stage 1 (no flavour parsers yet: the comparison is made on expression trees
-printed in the syntax of `regexp`).
+Dated 2026-12-14 for the code of stage 1; reviewed 2026-12-15 for `a5f6397`, the list is unchanged. The
+comparison is made on expression trees printed in the syntax of `regexp`, below the two flavour parsers, so it
+says nothing about the syntax of XPath and XSD, which `regexp` does not read. Besides the yes-or-no answer and
+the positions with their groups, the test compares the answers of every way of matching the library has (the
+table of transitions, matching with and without positions, backtracking) with each other.

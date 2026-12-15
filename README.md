@@ -4,8 +4,9 @@ A regular expression engine in pure Go for the regular expressions of XPath 3.1 
 W3C recommendations and the Unicode standards. It does not use the `regexp` package of the standard library, has
 no cgo and no dependencies outside the standard library.
 
-**Not released.** Both flavours compile and match, including back-references, but nothing has been tagged, the
-engine is not yet a dependency of the libraries it is written for, and the API may still change.
+**Not released.** Both flavours compile and match, including back-references, and the code that is to become
+v0.1.0 has been fuzzed, but nothing has been tagged, the engine is not yet a dependency of the libraries it is
+written for, and the API may still change.
 
 Compared with five other engines for Go (geometric mean of the time of goregexgo divided by the time of the
 other engine, so below 1 goregexgo is faster; in brackets the workloads in which goregexgo is faster;
@@ -78,6 +79,7 @@ Where it is weaker:
 | `tools/` | separate modules: `fetch` downloads and verifies the test data of `testdata/sources.json`, `gentables` generates the Unicode block and XML name tables, `bench` measures the engine against Go's `regexp` and four other engines |
 | `testdata/` | the manifest of fetched files and the list of known failures of the QT3 test set |
 | `requirements/` | the requirements, each with an identifier that tests refer to |
+| `api/` | the public API as text; a test compares it with the code, so a change of the API shows in a review |
 | `docs/adr/` | decisions; `0001` is the scope and the criteria of the first release |
 | `docs/` | plan, provenance, error codes, test log, changelog |
 
@@ -115,7 +117,11 @@ answers with the error `budget` when the budget runs out. All 1,002 test cases o
 on random expression trees ([docs/differences.md](docs/differences.md) lists where the two differ on purpose),
 and the ways of matching against each other and against a small reference interpreter. `goxpath3go` and
 `goxsdgo` have both run their test suites on the engine without a regression, in working copies; neither
-depends on it yet. Not done yet: the release fuzzing and the first tag. Fuzzing campaigns and corpus runs are
+depends on it yet. The code of the release candidate (`a5f6397`) was fuzzed for 96 core-hours, 24 for each of
+its four fuzzers, the longest run 6 hours of wall-clock time, with no finding; with the campaigns on its earlier
+commits the fuzzers ran for 336 core-hours. The same results, to the step count, come out on macOS and Linux,
+on arm64, amd64 and 32-bit x86 (a digest of a fixed set of expressions and inputs is part of the tests);
+Windows has not been run yet. Not done yet: the first tag. Fuzzing campaigns and corpus runs are
 recorded in the [test log](docs/test-log.md). The plan is in [docs/roadmap.md](docs/roadmap.md).
 
 ## The test corpus

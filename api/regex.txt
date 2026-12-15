@@ -1,0 +1,77 @@
+const CodeBudget Code = "budget"
+
+const CodeInternal Code = "internal"
+
+const CodeSyntax Code = "syntax"
+
+const CodeTooDeep Code = "too-deep"
+
+const CodeTooLarge Code = "too-large"
+
+const UnicodeVersion = unitab.Version
+
+const XML10Fifth NameChars (next in its block)
+
+const XML10Second NameChars = iota
+
+func (e *Error) Error() string
+
+func (re *Regexp) Backtracks() bool
+
+func (re *Regexp) FindAll(s string) ([][]int, error)
+
+func (re *Regexp) FindAllSteps(s string, maxSteps int64) (matches [][]int, steps int64, err error)
+
+func (re *Regexp) Groups() int
+
+func (re *Regexp) MatchString(s string) (bool, error)
+
+func (re *Regexp) MatchStringSteps(s string, maxSteps int64) (matched bool, steps int64, err error)
+
+func (re *Regexp) MatchesEmpty() (bool, error)
+
+func (re *Regexp) Parent(n int) int
+
+func (re *Regexp) UsesNameChars() bool
+
+func (re *Regexp) WithLimits(l Limits) *Regexp
+
+func CompileXPath(pattern string, flags Flags) (*Regexp, error)
+
+func CompileXSD(pattern string, opts XSDOptions) (*Regexp, error)
+
+func ParseFlags(s string) (Flags, bool)
+
+type Code string
+
+type Error struct {
+	Code	Code
+
+	Offset	int
+
+	Message	string
+}
+
+type Flags struct {
+	DotAll		bool
+	MultiLine	bool
+	CaseInsensitive	bool
+	Extended	bool
+	Literal		bool
+}
+
+type Limits struct {
+	MaxStates	int
+
+	MaxSteps	int64
+}
+
+type NameChars uint8
+
+type Regexp struct {
+	// contains filtered or unexported fields
+}
+
+type XSDOptions struct {
+	NameChars NameChars
+}

@@ -18,3 +18,7 @@ Status: szkic
 | Id | Wymaganie |
 |---|---|
 | XSD-004 | Na zestawie W3C XML Schema używanym przez goxsdgo wynik nie jest gorszy niż wariantu na `regexp` (etap 4). |
+
+XSD-004 zostaje szkicem (2026-12-15): sprawdza je goxsdgo swoim zestawem, a test w tym repozytorium nie ma jak
+go wykonać, dopóki goxsdgo nie zależy od silnika. Pomiary sesji goxsdgo (zero różnic w werdyktach) są
+w `docs/testing.md`; to kryterium 3 z ADR 0001.

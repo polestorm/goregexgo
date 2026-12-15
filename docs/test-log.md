@@ -30,3 +30,37 @@ failing input was written, so no seed came back to the repository; the station's
 Both fuzzers ran at the same time, 18 processes together. Both binaries were built with coverage
 instrumentation. No failing input was written, so no seed came back to the repository; the station's fuzz cache
 was removed (2026-12-14 21:05).
+
+| Fuzzer | Commit | Station | From – to | Wall clock | Processes | Core-hours | Executions | New inputs | Failures |
+|---|---|---|---|---|---|---|---|---|---|
+| `regex:FuzzCompileMatch` | `c380d13` | P16 (linux/amd64, i9-13980HX) | 2026-12-14 18:09 – 2026-12-15 03:09 | 9 h | 5 of 15 | 24 (9 h × 5 × 8/15: only the 8 fast cores count) | 2,664,469,276 | 1,616 | none |
+| `internal/exec:FuzzMatch` | `c380d13` | P16 (linux/amd64, i9-13980HX) | 2026-12-14 18:09 – 2026-12-15 03:09 | 9 h | 5 of 15 | 24 (9 h × 5 × 8/15) | 1,230,724,350 | 1,719 | none |
+| `internal/exec:FuzzTracks` | `c380d13` | P16 (linux/amd64, i9-13980HX) | 2026-12-14 18:09 – 2026-12-15 03:09 | 9 h | 5 of 15 | 24 (9 h × 5 × 8/15) | 2,328,672,105 | 987 | none |
+
+The three fuzzers ran at the same time, 15 processes together. All binaries were built with coverage
+instrumentation. No failing input was written, so no seed came back to the repository; the station's fuzz cache
+was removed (2026-12-15).
+
+| Fuzzer | Commit | Station | From – to | Wall clock | Processes | Core-hours | Executions | New inputs | Failures |
+|---|---|---|---|---|---|---|---|---|---|
+| `regex:FuzzCompileMatch` | `1fd3de3` | pgx2 (linux/arm64, GB10) | 2026-12-14 20:41 – 2026-12-15 06:17 | 9 h 36 min | 4 of 16 | 24 (9.6 h × 4 × 10/16: only the 10 fast cores count) | 3,592,505,240 | 2,233 | none |
+| `internal/exec:FuzzMatch` | `1fd3de3` | pgx2 (linux/arm64, GB10) | 2026-12-14 20:41 – 2026-12-15 06:17 | 9 h 36 min | 4 of 16 | 24 (9.6 h × 4 × 10/16) | 1,504,349,565 | 2,262 | none |
+| `internal/exec:FuzzTracks` | `1fd3de3` | pgx2 (linux/arm64, GB10) | 2026-12-14 20:41 – 2026-12-15 06:17 | 9 h 36 min | 4 of 16 | 24 (9.6 h × 4 × 10/16) | 2,791,173,059 | 1,572 | none |
+| `internal/parse:FuzzParse` | `1fd3de3` | pgx2 (linux/arm64, GB10) | 2026-12-14 20:41 – 2026-12-15 06:17 | 9 h 36 min | 4 of 16 | 24 (9.6 h × 4 × 10/16) | 7,002,714,118 | 879 | none |
+
+The four fuzzers ran at the same time, 16 processes together. All binaries were built with coverage
+instrumentation. No failing input was written, so no seed came back to the repository; the station's fuzz cache
+was removed (2026-12-15).
+
+Release candidate `a5f6397`, submitted one fuzzer per job so that idle stations could share the campaign:
+
+| Fuzzer | Commit | Station | From – to | Wall clock | Processes | Core-hours | Executions | New inputs | Failures |
+|---|---|---|---|---|---|---|---|---|---|
+| `internal/exec:FuzzMatch` | `a5f6397` | M6 (darwin/arm64, Apple M6) | 2026-12-14 23:55 – 2026-12-15 03:56 | 4 h | 6 | 24 (4 h × 6) | 1,430,603,531 | 2,432 | none |
+| `internal/exec:FuzzTracks` | `a5f6397` | E16 (linux/amd64, Core Ultra 7 155H, WSL2) | 2026-12-14 23:56 – 2026-12-15 04:44 | 4 h 48 min | 10 | 24 (4.8 h × 10 × 5/10: at most 5 cores count) | 1,235,445,887 | 1,708 | none |
+| `regex:FuzzCompileMatch` | `a5f6397` | M4 (darwin/arm64, MacBook Air M4) | 2026-12-14 23:56 – 2026-12-15 05:56 | 6 h | 4 | 24 (6 h × 4) | 2,025,547,634 | 2,526 | none |
+| `internal/parse:FuzzParse` | `a5f6397` | M6 (darwin/arm64, Apple M6) | 2026-12-15 03:56 – 07:56 | 4 h | 6 | 24 (4 h × 6) | 5,673,748,001 | 901 | none |
+
+Each job ran alone on its station. All binaries were built with coverage instrumentation. No failing input was
+written, so no seed came back to the repository; the fuzz caches of the four jobs were removed (2026-12-15).
+The only later commit, `fbc3aac`, changes documents and no library code.
