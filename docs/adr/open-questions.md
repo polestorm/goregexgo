@@ -53,3 +53,6 @@ w jego punktach:
 13. **Dopasowanie do `(?:…)` w odmianie XSD** (2026-12-14): odmiana XSD 1.0 odrzuca `(?:a)`, liczniki leniwe
     i `\$` zgodnie z dodatkiem F. Jeśli goxsdgo ma dziś inaczej dla jakiegoś przypadku z zestawu W3C, wyjdzie
     to w etapie 4.
+
+2026-12-15, pytanie 11: repozytorium jest publiczne od 2026-12-15 (właściciel: „możesz upublicznić repo, zrobić
+CI”), workflow `test` włączony tego samego dnia; wynik pierwszego przebiegu w `docs/testing.md`.

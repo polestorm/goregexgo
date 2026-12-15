@@ -4,8 +4,8 @@ Projekt: **własny silnik wyrażeń regularnych w czystym Go** dla rodziny go*go
 z biblioteki standardowej. Skrót roboczy: *regex.
 
 Katalog i repozytorium założone 2026-12-14 w sesji goxpath3go z decyzji właściciela: „utwórz folder i repo
-goregexgo, wpisz do niego założenia, zacznę w osobnej sesji realizować *regex”. Zdalne `origin` to prywatne
-`github.com/polestorm/goregexgo`. Wcześniejsze decyzje właściciela (2026-12-14, `../goxpath3go/docs/adr/open-questions.md`
+goregexgo, wpisz do niego założenia, zacznę w osobnej sesji realizować *regex”. Zdalne `origin` to `github.com/polestorm/goregexgo`,
+**publiczne od 2026-12-15** (decyzja właściciela: „możesz upublicznić repo, zrobić CI”), z tematem `gogo`. Wcześniejsze decyzje właściciela (2026-12-14, `../goxpath3go/docs/adr/open-questions.md`
 pkt 8, 12 i 13) są przepisane w `docs/brief.md`.
 
 **Stan (2026-12-14):** ADR 0001, 0002 i 0003 (limity) przyjęte; etap 0 (`df45f2f`) i etap 1 (`f60c400`, rdzeń bez odwołań
@@ -57,6 +57,12 @@ szkicem. Kod biblioteki bez zmian od `a5f6397`. Do wydania zostaje: upublicznien
 przebieg na Windows), podpisany tag v0.1.0, wpis w `Projects/polestorm/README.md` i temat `gogo`. Stacja `m4`
 tylko na wyraźne `--on m4` (decyzja właściciela z 2026-12-15, globalny `CLAUDE.md`).
 
+**Decyzje z 2026-12-15:** v0.1.0 wychodzi z obecnym kodem (`a5f6397` plus testy i dokumenty), prace nad
+szybkością idą do v0.2.0 (`docs/roadmap.md`, „Po v0.1.0”). Cudzych silników nadal nie czytamy, także `regexp`
+(właściciel: „ok, nie zaglądamy”). Przed tagiem: zielone CI i powtórzony pomiar `tools/bench` na kodzie wydania
+(puszczony o 11:00; README i `docs/testing.md` do podmiany). Tag i wpis w `Projects/polestorm/README.md` dopiero
+na wyraźne polecenie właściciela.
+
 Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`, `docs/adr/0003-limits.md`, `docs/adr/0004-back-references.md`, `docs/adr/0005-performance.md` i `docs/adr/0006-required-character-and-large-counters.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
 `docs/adr/open-questions.md`; `docs/brief.md` to założenia sprzed ADR 0001.
 
@@ -99,6 +105,5 @@ Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`,
   Go 1.26; `TestModuleFiles` dopuszcza ten zapis tylko w `tools/`. Potwierdzone przez właściciela
   2026-12-14 („tak”). `coregex` jest przypięty do v0.12.24, ostatniej wersji dla Go 1.26 (nowsze wymagają 1.27).
 
-- **CI wstrzymane** (decyzja właściciela z 2026-12-14, pytanie 11): workflow `test` jest wyłączony na GitHubie
-  (`gh workflow disable test.yml`), bo darmowe minuty konta są wyczerpane; włączamy i sprawdzamy przy
-  upublicznieniu repozytorium. Nie włączamy go i nie uruchamiamy ręcznie bez prośby właściciela.
+- (zakończone) CI było wstrzymane od 2026-12-14 (pytanie 11, wyczerpane minuty konta) do upublicznienia
+  repozytorium 2026-12-15; workflow `test` jest od tego dnia włączony.
