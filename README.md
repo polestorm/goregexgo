@@ -4,10 +4,6 @@ A regular expression engine in pure Go for the regular expressions of XPath 3.1 
 W3C recommendations and the Unicode standards. It does not use the `regexp` package of the standard library, has
 no cgo and no dependencies outside the standard library.
 
-**Not released.** Both flavours compile and match, including back-references, and the code that is to become
-v0.1.0 has been fuzzed, but nothing has been tagged, the engine is not yet a dependency of the libraries it is
-written for, and the API may still change.
-
 Compared with five other engines for Go (geometric mean of the time of goregexgo divided by the time of the
 other engine, so below 1 goregexgo is faster; in brackets the workloads in which goregexgo is faster;
 2026-12-14, Apple M4)[^1]:
@@ -108,7 +104,11 @@ caller, on top of `FindAll`.
 
 ## Status
 
-Stage 5 of 5 in progress (2026-12-14), not released. The XPath 3.1 and XSD 1.0 flavours compile to one program.
+**Not released.** Both flavours compile and match, including back-references, and the code that is to become
+v0.1.0 has been fuzzed, but nothing has been tagged, the engine is not yet a dependency of the libraries it is
+written for, and the API may still change.
+
+Stage 5 of 5 in progress (2026-12-15). The XPath 3.1 and XSD 1.0 flavours compile to one program.
 A yes-or-no question about an expression without large counters is answered from a table of transitions built
 while matching; positions of matches and groups come from matching all alternatives side by side, without
 backtracking. An expression with a back-reference is matched by backtracking under a budget of steps, and
