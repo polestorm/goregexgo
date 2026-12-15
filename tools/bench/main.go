@@ -161,6 +161,9 @@ func workloads() []workload {
 		{Name: "words", Group: "findall", Flavor: "xpath", Pattern: `[a-z0-9]+`, Go: `[a-z0-9]+`, Inputs: []string{short}, FindAll: true},
 		{Name: "dates with groups", Group: "findall", Flavor: "xpath", Pattern: `(\d{4})-(\d{2})-(\d{2})`, Go: `(\p{Nd}{4})-(\p{Nd}{2})-(\p{Nd}{2})`, Inputs: []string{doc}, FindAll: true},
 		{Name: "whitespace runs", Group: "findall", Flavor: "xpath", Pattern: `\s+`, Go: `[ \t\n\r]+`, Inputs: []string{short}, FindAll: true},
+		// Expressions where the next character does not decide how to go on, and one with line anchors.
+		{Name: "words ending in e", Group: "findall", Flavor: "xpath", Pattern: `([a-z]+)e `, Go: `([a-z]+)e `, Inputs: []string{short}, FindAll: true},
+		{Name: "lines", Group: "findall", Flavor: "xpath", Pattern: `^(.+)$`, Flags: "m", Go: `(?m)^(.+)$`, Inputs: []string{short}, FindAll: true},
 
 		{Name: "a{1000}", Group: "counters", Flavor: "xsd", Pattern: `a{1000}`, Go: `^(?:a{1000})$`, Inputs: []string{strings.Repeat("a", 1000), strings.Repeat("a", 999)}},
 		{Name: "(ab){50,500}", Group: "counters", Flavor: "xsd", Pattern: `(ab){50,500}`, Go: `^(?:(ab){50,500})$`, Inputs: []string{strings.Repeat("ab", 400)}},

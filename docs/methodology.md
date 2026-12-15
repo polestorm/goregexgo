@@ -1,9 +1,12 @@
 # How the comparison is measured
 
 The comparison in the README comes from one tool, `tools/bench`, and one recorded result,
-[`docs/bench/2026-12-15-0cb6e9e.tsv`](bench/2026-12-15-0cb6e9e.tsv). Everything needed to repeat it is in
+[`docs/bench/2026-12-15-f945948.tsv`](bench/2026-12-15-f945948.tsv). Everything needed to repeat it is in
 this repository; the other engines are fetched by the `go` command as the modules pinned in
-`tools/bench/go.mod`. The library code measured is that of `a5f6397`, the code of the release. Earlier results:
+`tools/bench/go.mod`. It was measured at `f945948`, the code
+prepared for v0.2.0. Earlier results: [`2026-12-15-0cb6e9e.tsv`](bench/2026-12-15-0cb6e9e.tsv) (the code of v0.1.0,
+without the `search` workloads `address after digits` and `address before a digit` and the `findall` workloads
+`words ending in e` and `lines`),
 [`2026-12-14-a4728be.tsv`](bench/2026-12-14-a4728be.tsv) (the same six engines, goregexgo at
 `a4728be`, a warmer machine), [`2026-12-14-candidates.tsv`](bench/2026-12-14-candidates.tsv) (goregexgo at `1fd3de3`, before required characters and the work on large counters) and
 [`2026-12-14.tsv`](bench/2026-12-14.tsv) (`regexp` alone).
@@ -90,7 +93,7 @@ with goregexgo as 1.
 ## The recorded result
 
 Machine: MacBook Air, Apple M4, macOS, on mains power, Go 1.26.6, darwin/arm64, one run of the tool with nothing
-else measured at the same time (28 minutes, 11:00 to 11:28 on 2026-12-15). The machine was in normal use, so single numbers can be off by several percent;
+else measured at the same time (30 minutes, 21:36 to 22:07 on 2026-12-15). The machine was in normal use, so single numbers can be off by several percent;
 the differences the table reports are much larger than that, except where the ratio is close to 1.
 
 ## What the comparison does not show

@@ -68,10 +68,13 @@ budowania (Go 1.26: Unicode 15.0.0, Go 1.27: 17.0.0). XSD czeka tylko na tag. Ka
 
 **v0.2.0 w toku** (od 2026-12-15): ADR 0007: część 1 przyjęta (napisy wymagane zamiast znaków,
 `internal/prog/required.go`), część 3 przyjęta (numer stanu automatu jako początek wiersza,
-`internal/exec/dfa.go`), część 2 (automat odwrócony) odłożona decyzją właściciela, w `docs/roadmap.md`. `tools/bench` ma 38 pomiarów,
-zapisany wynik 36. Punkt 2 planu (`FindAll`): ADR 0008 przyjęty, zrobione
+`internal/exec/dfa.go`), część 2 (automat odwrócony) odłożona decyzją właściciela, w `docs/roadmap.md`. `tools/bench` ma 40 pomiarów,
+tyle samo zapisany wynik. Punkt 2 planu (`FindAll`): ADR 0008 przyjęty, zrobione
 (`internal/prog/single.go`, `internal/exec/single.go`). Punkt 3 (koszt
-kompilacji): ADR 0009 przyjęty, zrobione. Potem fuzzing kandydata i pełny pomiar przed v0.2.0. Zmiana kodu biblioteki: przed v0.2.0 nowy fuzzing i pełny pomiar `tools/bench`.
+kompilacji): ADR 0009 przyjęty, zrobione. Pełny pomiar na `f945948`
+zrobiony (`docs/bench/2026-12-15-f945948.tsv`). Kandydat v0.2.0 to `f945948`; fuzzing zlecony 2026-12-15 20:46: M6
+`goregexgo-f945948` (`FuzzMatch`), P16 `-2` (`FuzzCompileMatch`), E16 `-3` (`FuzzTracks`), pgx2 `-4` (`FuzzParse`),
+do ok. 01:34; potem zebrać do `docs/test-log.md`. Tag v0.2.0 na osobne polecenie. Zmiana kodu biblioteki: przed v0.2.0 nowy fuzzing i pełny pomiar `tools/bench`.
 
 Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`, `docs/adr/0003-limits.md`, `docs/adr/0004-back-references.md`, `docs/adr/0005-performance.md` i `docs/adr/0006-required-character-and-large-counters.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
 `docs/adr/open-questions.md`; `docs/brief.md` to założenia sprzed ADR 0001.
