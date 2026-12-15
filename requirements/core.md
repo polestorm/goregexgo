@@ -24,7 +24,7 @@ Status: przyjęte
 | CORE-014 | Odpowiedź „czy pasuje” (bez pozycji) liczona automatem z tablicą przejść jest taka sama jak odpowiedź toru bez nawrotów z pozycjami: dla szukania i dla całego napisu, z kotwicami, z licznikami w stanie automatu i przy stale opróżnianych tablicach. |
 | CORE-015 | Znak albo ciąg sąsiednich znaków (napis wymagany, ADR 0007), który występuje w każdym dopasowaniu, jest wyznaczany przy kompilacji; szukanie w napisie bez niego odpowiada „brak dopasowania” bez uruchamiania toru, tak samo jak odpowiedziałby tor, i liczy krok za każdy bajt napisu. |
 | CORE-016 | Odpowiedź „czy pasuje” liczona torem bez nawrotów z usuwaniem wątków zdominowanych i ze zbiorami liczników jest taka sama jak odpowiedź z pozycjami; wątek zdominowany przez wątek o wyższym pierwszeństwie nie zmienia też pozycji dopasowania (ADR 0006). |
-| CORE-017 | Program jednoznaczny (po każdym znaku najwyżej jedna instrukcja przyjmuje następny znak) szuka z pozycjami jednym wątkiem po tablicy; dopasowania i pozycje grup są te same co z list wątków, a praca nieudanych prób jest ograniczona, więc czas zostaje liniowy (ADR 0008). |
+| CORE-017 | Program jednoznaczny (po każdym znaku najwyżej jedna instrukcja przyjmuje następny znak) szuka z pozycjami jednym wątkiem po tablicy, także z kotwicami; dopasowania i pozycje grup są te same co z list wątków, a praca nieudanych prób jest ograniczona, więc czas zostaje liniowy (ADR 0008). |
 
 Status: szkic
 

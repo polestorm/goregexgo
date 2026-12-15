@@ -39,7 +39,9 @@ pomiarem `tools/bench` i nowym fuzzingiem, w tej kolejności:
 Stan 2026-12-15: punkt 1, ADR 0007: napisy wymagane (przyjęte) i numer stanu automatu jako początek wiersza
 (przyjęte) zrobione. Punkt 2, ADR 0008 (przyjęty): pozycje jednym wątkiem dla wyrażeń jednoznacznych,
 zrobione. Punkt 3, ADR 0009 (przyjęty): mniej przydziałów przy kompilacji, zrobione. Do v0.2.0
-zostaje fuzzing kandydata `f945948` (zlecony 2026-12-15); pełny pomiar sześciu silników zrobiony.
+doszło uzupełnienie ADR 0008 o kotwice (przyjęte, zrobione). Po nim zostaje fuzzing nowego kandydata
+(kampania na `f945948` z 2026-12-15 go nie obejmuje) i powtórzony pełny pomiar sześciu silników. Na v0.3.0:
+`FindAll` dla wyrażeń niejednoznacznych (`([a-z]+)e `).
 
 **Odłożone, do powrotu przy optymalizacji** (decyzja właściciela z 2026-12-15): szukanie od literału w środku
 wyrażenia automatem odwróconym (ADR 0007, część 2). Pomiar: w najgorszym przypadku 1,9 raza wolniej niż

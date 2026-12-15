@@ -1,6 +1,7 @@
 # ADR 0008: Pozycje dopasowań jednym wątkiem dla wyrażeń jednoznacznych
 
 Status: przyjęty (2026-12-15, właściciel: „tak”) i zaimplementowany; punkt 2 planu v0.2.0.
+Uzupełnienie o kotwice (na końcu): przyjęte 2026-12-15 (właściciel: „tak”) i zaimplementowane.
 
 ## Kontekst
 
@@ -50,3 +51,24 @@ trafi pełny pomiar przed v0.2.0.
 - Skrót `TestResultDigest` jest nowy z powodu liczby kroków; bez niej jest taki sam jak w v0.1.0.
 - Poza zakresem: `FindAll` dla wyrażeń niejednoznacznych i z kotwicami działa jak dotąd.
 - Kod biblioteki się zmienia, więc v0.2.0 wymaga kampanii fuzzingu.
+
+## Uzupełnienie: kotwice (2026-12-15)
+
+Pomiar `^(.+)$` z flagą `m` pokazał, że wyrażenie z kotwicami, choć jednoznaczne, idzie torem z listami wątków
+i jest 5,7 raza wolniejsze niż w `regexp`. Punkt 4 decyzji przestaje więc wyłączać kotwice:
+
+- To, czy kotwica jest spełniona, zależy od znaku przed pozycją i za nią. Znak przed pozycją (początek napisu,
+  #xA, inny) należy do stanu tablicy, znak za nią (koniec napisu, #xA, inny) do kolumny. Warunki rozstrzyga
+  budowa tablicy; dopasowanie ich nie liczy.
+- Dopasowanie może zależeć od następnego znaku (`a(?:$|b)`), więc program z kotwicami ma trzy kolumny
+  dopasowania zamiast jednej.
+- Programy pasujące do napisu pustego, także dzięki kotwicy (`^$`, `^.*$`), zostają przy dawnym torze.
+  W XPath `fn:replace`, `fn:tokenize` i `fn:analyze-string` takich wyrażeń nie przyjmują.
+
+Pomiar (`tools/bench -runs 5 -filter findall`, sześć silników, MacBook Air M4 na zasilaczu): wiersze 124 → 8,3 µs;
+`regexp` 21,5, `go-re2` 38, `regexp2` 17,9, `coregex` 178 µs. Koszt: wyrażenia bez kotwic zwalniają w tej ścieżce
+o ok. 2% (25 przeplatanych rund na gęstych słowach), bo pętla sprawdza, czy program ma kotwice.
+
+Dopasowania i pozycje grup się nie zmieniają: skrót `TestResultDigest` bez liczby kroków jest ten sam co
+w v0.1.0. Kroków jest mniej, więc pełny skrót jest nowy. Testy: `TestSingleAnchors`, `TestSingleAgrees` (co trzecie
+drzewo dostaje kotwice na brzegach). Kampania fuzzingu na `f945948` nie obejmuje tej zmiany.

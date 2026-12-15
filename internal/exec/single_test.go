@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/polestorm/goregexgo/internal/charset"
 	"github.com/polestorm/goregexgo/internal/prog"
 	"github.com/polestorm/goregexgo/internal/syntax"
 )
@@ -28,7 +29,10 @@ func TestSingleTable(t *testing.T) {
 		{"[a-z]+?a: pętla i wyjście na ten sam znak", cat(lazy(lower, 1, syntax.Unbounded), a), false},
 		{"a|ab", alt(a, lit("ab")), false},
 		{"a*: pasuje do napisu pustego", star(a), false},
-		{"^a", cat(&syntax.Node{Op: syntax.OpBeginText}, a), false},
+		{"^a", cat(&syntax.Node{Op: syntax.OpBeginText}, a), true},
+		{"^([a-z]+)$ z flagą m", cat(&syntax.Node{Op: syntax.OpBeginLine}, group(1, plus(lower)), &syntax.Node{Op: syntax.OpEndLine}), true},
+		{"a(?:$|b)", cat(a, alt(&syntax.Node{Op: syntax.OpEndText}, b)), true},
+		{"^$: pasuje do napisu pustego", cat(&syntax.Node{Op: syntax.OpBeginText}, &syntax.Node{Op: syntax.OpEndText}), false},
 	} {
 		p := compile(t, tt.tree, prog.Options{})
 		if got := p.Single() != nil; got != tt.want {
@@ -52,15 +56,23 @@ func TestSingleAgrees(t *testing.T) {
 		n /= 10
 	}
 	g := &generator{rnd: rand.New(rand.NewSource(seed))}
-	used, matched := 0, 0
+	used, matched, anchored, anchoredMatched := 0, 0, 0, 0
+	anchor := func(ops ...syntax.Op) *syntax.Node { return &syntax.Node{Op: ops[g.rnd.Intn(len(ops))]} }
 	for i := range n {
 		g.groups = 0
 		tree := g.node(4)
+		if i%3 == 0 { // kotwice na brzegach, gdzie w losowym drzewie trafiają rzadko
+			tree = cat(anchor(syntax.OpBeginText, syntax.OpBeginLine, syntax.OpBeginLine, syntax.OpEmpty), tree,
+				anchor(syntax.OpEndText, syntax.OpEndLine, syntax.OpEndLine, syntax.OpEmpty))
+		}
 		p, err := prog.Compile(tree, prog.Options{})
 		if err != nil || p.Single() == nil {
 			continue
 		}
 		used++
+		if p.Single().Anchored {
+			anchored++
+		}
 		single, lists := New(p, Limits{}), New(p, Limits{})
 		lists.noSingle = true
 		for range 4 {
@@ -73,6 +85,9 @@ func TestSingleAgrees(t *testing.T) {
 					t.Fatalf("case %d: %s on %q: single %v (%v), lists %v (%v)", i, re2(tree), input, got, e1, want, e2)
 				}
 				matched += len(got)
+				if p.Single().Anchored {
+					anchoredMatched += len(got)
+				}
 				fresh := New(p, Limits{})
 				if _, _ = fresh.FindAll(input, groups); fresh.Steps() != steps {
 					t.Fatalf("case %d: %s on %q: %d steps, a fresh machine %d", i, re2(tree), input, steps, fresh.Steps())
@@ -86,9 +101,10 @@ func TestSingleAgrees(t *testing.T) {
 			}
 		}
 	}
-	if used < n/100 || matched == 0 {
-		t.Errorf("%d programs of %d with a table, %d matches: the test did not exercise them", used, n, matched)
+	if used < n/100 || anchored < n/100 || matched < n/10 || anchoredMatched < n/100 {
+		t.Errorf("%d programs of %d with a table (%d with anchors), %d matches (%d): the test did not exercise them", used, n, anchored, matched, anchoredMatched)
 	}
+	t.Logf("%d programs of %d with a table (%d with anchors), %d matches (%d)", used, n, anchored, matched, anchoredMatched)
 }
 
 // Nieudane próby nie psują liniowości: [a-z]+@ w długim ciągu liter z @ przed nim, od każdej litery próba do
@@ -140,6 +156,36 @@ func TestSingleKeepsMatch(t *testing.T) {
 	} {
 		if got, ok, err := m.Search(input, 0, 3); !ok || err != nil || !same(got, want) {
 			t.Errorf("%q: %v, %v, %v, want %v", input, got, ok, err, want)
+		}
+	}
+}
+
+// Kotwice w tablicy: wiersze z pozycjami grup, #xA na końcu napisu (po nim nie ma wiersza) i dopasowanie,
+// które zależy od następnego znaku.
+// REQ: CORE-017, CORE-005
+func TestSingleAnchors(t *testing.T) {
+	begin, end := &syntax.Node{Op: syntax.OpBeginLine}, &syntax.Node{Op: syntax.OpEndLine}
+	notNL := syntax.Char(charset.Of('\n').Invert())
+	for _, tt := range []struct {
+		name  string
+		tree  *syntax.Node
+		input string
+		want  [][]int
+	}{
+		{"^(.+)$", cat(begin, group(1, plus(notNL)), end), "ab\n\nżc\n", [][]int{{0, 2, 0, 2}, {4, 7, 4, 7}}},
+		{"(a)(?:$|b)", cat(group(1, lit("a")), alt(end, lit("b"))), "abaca\naa", [][]int{{0, 2, 0, 1}, {4, 5, 4, 5}, {7, 8, 7, 8}}},
+		{`a\n^b`, cat(lit("a\n"), begin, lit("b")), "a\nba\n", [][]int{{0, 3}}},
+		{`a\n(?:^|b)`, cat(lit("a\n"), alt(begin, lit("b"))), "a\nca\n", [][]int{{0, 2}}},
+		{"^a bez flagi m", cat(&syntax.Node{Op: syntax.OpBeginText}, lit("a")), "aa\na", [][]int{{0, 1}}},
+		{"a$ bez flagi m", cat(lit("a"), &syntax.Node{Op: syntax.OpEndText}), "a\naa", [][]int{{3, 4}}},
+	} {
+		p := compile(t, tt.tree, prog.Options{})
+		if p.Single() == nil || !p.Single().Anchored {
+			t.Errorf("%s: no table with anchors", tt.name)
+			continue
+		}
+		if got, err := New(p, Limits{}).FindAll(tt.input, p.NumGroups); err != nil || !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%s on %q: %v, %v, want %v", tt.name, tt.input, got, err, tt.want)
 		}
 	}
 }

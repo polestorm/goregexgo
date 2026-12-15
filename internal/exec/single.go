@@ -21,7 +21,8 @@ const (
 // runSingle szuka od pozycji from. rest mniejsze od zera oznacza, że odpowiedź jest gotowa; w przeciwnym razie
 // to pozycja, od której ma szukać tor z listami wątków. Krok to jeden przeczytany znak albo przeskoczony bajt.
 func (m *Machine) runSingle(t *prog.Single, s string, from int) (caps []int, ok bool, rest int, err *Error) {
-	next, cl, last := t.Next, t.Classes, int32(t.Width-1)
+	next, cl, last := t.Next, t.Classes, int32(t.Classes.N)
+	anchored := t.Anchored
 	ncap := m.ncap
 	for len(m.ccaps) < ncap {
 		m.ccaps = append(m.ccaps, 0)
@@ -48,13 +49,25 @@ func (m *Machine) runSingle(t *prog.Single, s string, from int) (caps []int, ok 
 		for i := range cur {
 			cur[i] = -1
 		}
-		// Ostatnie dopasowanie próby: pozycja i stan. Pozycje grup przepisujemy do matched dopiero, gdy
-		// następne przejście ma je zmienić (pending).
-		end, endState, pending := -1, int32(0), false
+		// Ostatnie dopasowanie próby: pozycja i numer zapisu w Finals. Pozycje grup przepisujemy do matched
+		// dopiero, gdy następne przejście ma je zmienić (pending).
+		end, final, pending := -1, int32(0), false
 		st, pos := int32(0), start
+		if anchored {
+			st = t.Starts[prog.SingleOther]
+			if start == 0 {
+				st = t.Starts[prog.SingleText]
+			} else if s[start-1] == '\n' {
+				st = t.Starts[prog.SingleNL]
+			}
+		}
 		for {
-			if next[st+last] >= 0 {
-				end, endState, pending = pos, st, true
+			f := next[st+last]
+			if anchored {
+				f = acceptAnchored(t, st, s, pos)
+			}
+			if f >= 0 {
+				end, final, pending = pos, f, true
 			}
 			if pos >= len(s) {
 				break
@@ -94,7 +107,7 @@ func (m *Machine) runSingle(t *prog.Single, s string, from int) (caps []int, ok 
 			if pending {
 				m.matched = append(m.matched[:0], cur...)
 			}
-			for _, slot := range t.Finals[next[endState+last]] {
+			for _, slot := range t.Finals[final] {
 				if int(slot) < ncap {
 					m.matched[slot] = end
 				}
@@ -120,4 +133,15 @@ func (m *Machine) singleTable(full bool) *prog.Single {
 		return nil
 	}
 	return m.p.Single()
+}
+
+// acceptAnchored podaje kolumnę dopasowania stanu st programu z kotwicami: zależy od tego, co jest za pos.
+func acceptAnchored(t *prog.Single, st int32, s string, pos int) int32 {
+	after := prog.SingleOther
+	if pos >= len(s) {
+		after = prog.SingleText
+	} else if s[pos] == '\n' {
+		after = prog.SingleNL
+	}
+	return t.Next[int(st)+t.Classes.N+after]
 }

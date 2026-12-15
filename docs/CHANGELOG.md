@@ -18,13 +18,16 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
   next character, such as `[a-z0-9]+` or `(\d{4})-(\d{2})-(\d{2})` (ADR 0008). Same matches and
   groups; fewer steps are reported. The three `findall` workloads of v0.1.0 take between a fifth and two fifths of the
   time of v0.1.0.
+- 2026-12-15: the single thread of ADR 0008 also covers expressions with anchors, such as `^(.+)$` with the flag
+  `m`, which takes about a fifteenth of the time. Same matches and groups; fewer steps are reported.
 - 2026-12-15: compiling an expression and using it a few times takes between 14 and 71% less time than in v0.1.0
   (ADR 0009): fewer allocations in the parser, the compiler and the automaton. Same results and steps.
 - 2026-12-15: fixed: U+FFFD written in an expression matches a byte of the input that is not valid UTF-8, but
   not when it was part of a string the search looks for first, so the answer could depend on the length of the
   input. Present in v0.1.0; valid UTF-8 input was never affected.
 - 2026-12-15: `tools/bench` has two more `findall` workloads, `words ending in e` and `lines`, which the single
-  thread of ADR 0008 does not cover; on both goregexgo is slower than `regexp` (1.3 and 5.7 times).
+  thread of ADR 0008 did not cover; in the result recorded at `f945948` goregexgo is slower than `regexp` on both
+  (1.3 and 5.7 times). The second is faster since the extension to anchors.
 - 2026-12-15: `tools/bench` has two more search workloads, where the required strings are in the text and a
   match is not. The comparison is measured again at `f945948` (`docs/bench/2026-12-15-f945948.tsv`); the README
   table and its list of weaker points follow it.
