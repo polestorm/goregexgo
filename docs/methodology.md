@@ -1,10 +1,11 @@
 # How the comparison is measured
 
 The comparison in the README comes from one tool, `tools/bench`, and one recorded result,
-[`docs/bench/2026-12-14-a4728be.tsv`](bench/2026-12-14-a4728be.tsv). Everything needed to repeat it is in
+[`docs/bench/2026-12-15-0cb6e9e.tsv`](bench/2026-12-15-0cb6e9e.tsv). Everything needed to repeat it is in
 this repository; the other engines are fetched by the `go` command as the modules pinned in
-`tools/bench/go.mod`. Earlier results: [`2026-12-14-candidates.tsv`](bench/2026-12-14-candidates.tsv) (the same
-six engines, goregexgo at `1fd3de3`, before required characters and the work on large counters) and
+`tools/bench/go.mod`. The library code measured is that of `a5f6397`, the code of the release. Earlier results:
+[`2026-12-14-a4728be.tsv`](bench/2026-12-14-a4728be.tsv) (the same six engines, goregexgo at
+`a4728be`, a warmer machine), [`2026-12-14-candidates.tsv`](bench/2026-12-14-candidates.tsv) (goregexgo at `1fd3de3`, before required characters and the work on large counters) and
 [`2026-12-14.tsv`](bench/2026-12-14.tsv) (`regexp` alone).
 
 ## Candidates
@@ -89,7 +90,7 @@ with goregexgo as 1.
 ## The recorded result
 
 Machine: MacBook Air, Apple M4, macOS, on mains power, Go 1.26.6, darwin/arm64, one run of the tool with nothing
-else measured at the same time (about 50 minutes). The machine was in normal use, so single numbers can be off by several percent;
+else measured at the same time (28 minutes, 11:00 to 11:28 on 2026-12-15). The machine was in normal use, so single numbers can be off by several percent;
 the differences the table reports are much larger than that, except where the ratio is close to 1.
 
 ## What the comparison does not show
@@ -100,8 +101,9 @@ the differences the table reports are much larger than that, except where the ra
 - `coregex` and, since `a4728be`, goregexgo answer two of the adversarial workloads without matching: the
   expression needs a `b` and the text has none. That is a real advantage on such inputs and says nothing about
   texts that do contain the character.
-- The absolute times of the run at `a4728be` are about a fifth higher than those of the run at `1fd3de3` for
-  every candidate (the machine was warmer); the ratios are what the table reports.
+- The absolute times of the earlier run at `a4728be` are about a fifth higher than those of the runs at
+  `1fd3de3` and at `0cb6e9e` for every candidate (the machine was warmer); the ratios are what the table
+  reports, and they moved by a few percent between the runs.
 - `MatchString` of goregexgo answers from a table of transitions it builds while matching. In the groups other
   than `compile and validate` the table is warm, as it is in a program that matches many values against the
   same expression. The cost of building it is what `compile and validate` shows.

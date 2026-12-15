@@ -5,16 +5,16 @@ W3C recommendations and the Unicode standards. It does not use the `regexp` pack
 no cgo and no dependencies outside the standard library.
 
 Compared with five other engines for Go: the time each needs for the same work, as a multiple of the time of
-goregexgo, so goregexgo is 1 and a lower number is faster (2026-12-14, Apple M4)[^1]:
+goregexgo, so goregexgo is 1 and a lower number is faster (2026-12-15, Apple M4)[^1]:
 
 | | goregexgo | `regexp` (Go 1.26.6) | `grafana/regexp` | `coregex` | `go-re2` | `regexp2` |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Validating short values against an expression | 1 🥇 | 4.0 | 4.1 | 17[^2] | 3.4 | 5.8 |
-| Searching 1 MB of text for a match | 1 🥇 | 6.7 | 6.9 | 2.4 | 1.3 | 12 |
-| Finding all matches with their groups | 1 🥇 | 1.7 | 1.7 | 4.1 | 1.2 | 2.2 |
-| Counted repetition up to 1000 | 1 🥇 | 25 | 27 | 10[^2] | 4.6 | 17 |
-| Expressions that are exponential for a backtracking engine | 1 🥇 | 659 | 646 | 2.3 | 46 | no result[^3] |
-| Compiling an expression and using it a few times | 1 | 1.1 | 1.1 | 13[^2] | 15 | 0.5 🥇 |
+| Validating short values against an expression | 1 🥇 | 4.0 | 4.0 | 17[^2] | 3.4 | 5.7 |
+| Searching 1 MB of text for a match | 1 🥇 | 6.5 | 6.5 | 2.4 | 1.4 | 12 |
+| Finding all matches with their groups | 1 🥇 | 1.8 | 1.8 | 4.0 | 1.3 | 2.2 |
+| Counted repetition up to 1000 | 1 🥇 | 25 | 25 | 10[^2] | 4.7 | 16 |
+| Expressions that are exponential for a backtracking engine | 1 🥇 | 657 | 648 | 2.5 | 50 | no result[^3] |
+| Compiling an expression and using it a few times | 1 | 1.1 | 1.1 | 13[^2] | 16 | 0.5 🥇 |
 | Back-references, `(a)\1` | yes | no | no | no | no | yes |
 | Counted repetition above 1000, `a{5000}` | yes | no | no | no | no | not measured |
 | Replacing, splitting, matching on bytes, named groups, Perl syntax | no | yes | yes | yes | yes | yes |
@@ -26,7 +26,7 @@ not mean it won every task of the row. Where another engine is faster in a singl
 
 [^1]: The candidates and their versions, the workloads, the tool and the method are in
     [docs/methodology.md](docs/methodology.md), the recorded result in
-    [docs/bench/2026-12-14-a4728be.tsv](docs/bench/2026-12-14-a4728be.tsv); `go run . -summary` in
+    [docs/bench/2026-12-15-0cb6e9e.tsv](docs/bench/2026-12-15-0cb6e9e.tsv); `go run . -summary` in
     `tools/bench` prints these numbers from it (the last column). One machine, one run of the tool.
 [^2]: `coregex` v0.12.24 is left out of the workloads where it gave no usable result: in two of the nine
     validation expressions its answers differ from those of the other five engines, and in two workloads one
@@ -57,10 +57,11 @@ Where it is weaker:
 
 - finding all matches when they are short and dense (every word of a text) is about a quarter slower than
   `regexp` and half the speed of `coregex`, and compiling an expression that is then used only a few times can
-  be up to 2 times slower than `regexp`; `regexp2` compiles faster in six of nine cases, up to 19 times;
-- `coregex` answers `(a*)*b` on a text with no `b` in 10 ns, goregexgo in 160 ns (`regexp`: 180,000 ns);
+  be up to 1.7 times slower than `regexp`; `regexp2` compiles faster in seven of nine cases, up to 11 times;
+- `coregex` answers `(a*)*b` on a text with no `b` in 8 ns, goregexgo in 120 ns (`regexp`: 130,000 ns);
 - searching a long text for an expression that begins with a class and not with a literal is slower than in
-  `go-re2` (up to 2 times) and in `coregex` (one workload 33 times);
+  `go-re2` (up to 1.7 times) and in `coregex` (one workload 30 times); searching for a literal that is not
+  there is level with `regexp` (4% slower in the recorded run);
 - counted repetition too large to be copied (above about 2000 copies) is answered in linear time by
   `MatchString` when it has a range (`.{0,65535}`) or a body of one character (`x{3000}`); an exact large count
   of a longer body (`(a|aa){12000}`), and `FindAll` with a large counter that does match somewhere in a long
@@ -124,8 +125,8 @@ and the ways of matching against each other and against a small reference interp
 depends on it yet. The code of the release candidate (`a5f6397`) was fuzzed for 96 core-hours, 24 for each of
 its four fuzzers, the longest run 6 hours of wall-clock time, with no finding; with the campaigns on its earlier
 commits the fuzzers ran for 336 core-hours. The same results, to the step count, come out on macOS and Linux,
-on arm64, amd64 and 32-bit x86 (a digest of a fixed set of expressions and inputs is part of the tests);
-Windows has not been run yet. Not done yet: the first tag. Fuzzing campaigns and corpus runs are
+on arm64, amd64 and 32-bit x86 (a digest of a fixed set of expressions and inputs is part of the tests),
+and the test workflow runs them on Linux, macOS and Windows with Go 1.26 and Go 1.27. Not done yet: the first tag. Fuzzing campaigns and corpus runs are
 recorded in the [test log](docs/test-log.md). The plan is in [docs/roadmap.md](docs/roadmap.md).
 
 ## The test corpus
@@ -144,7 +145,8 @@ libraries that will use the engine.
 `go-re2`, `regexp2`): the same expression written for each, inputs generated from a fixed seed, the answers
 compared with those of goregexgo, the median of five runs. The workloads, the
 commands and what the comparison does not show are in [docs/methodology.md](docs/methodology.md); the recorded
-result is [docs/bench/2026-12-14-a4728be.tsv](docs/bench/2026-12-14-a4728be.tsv).
+result is [docs/bench/2026-12-15-0cb6e9e.tsv](docs/bench/2026-12-15-0cb6e9e.tsv), measured on the code of the
+release.
 
 ## Documentation
 

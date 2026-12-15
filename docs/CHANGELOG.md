@@ -68,3 +68,6 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
   There is now one block table for each Unicode version of the supported Go releases, chosen by a build
   constraint (`blocks.go` for Go 1.26, `blocks_go127.go` for Go 1.27 and later), and text files are checked
   out with LF on every system. A program built with Go 1.26 is byte for byte the same as before the change.
+- 2026-12-15: the comparison is measured again on the code of the release (`docs/bench/2026-12-15-0cb6e9e.tsv`)
+  and the README table and its list of weaker points follow it. The ratios moved by a few percent; no row
+  changed its winner.
