@@ -1,6 +1,9 @@
 package prog
 
 import (
+	"math/rand"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -237,6 +240,45 @@ func TestRequired(t *testing.T) {
 		}
 		if got := strings.Join(p.Required, " "); got != tt.want {
 			t.Errorf("required strings: got %q, want %q", got, tt.want)
+		}
+	}
+}
+
+// Oba sposoby liczenia klas dają ten sam podział, a maska ASCII zbioru zgadza się ze zbiorem.
+// REQ: CORE-014
+func TestClassesAgree(t *testing.T) {
+	rnd := rand.New(rand.NewSource(1))
+	for range 2000 {
+		var sets []*CharSet
+		points := []rune{0, 128}
+		lines := rnd.Intn(2) == 0
+		if lines {
+			points = append(points, '\n', '\n'+1)
+		}
+		for range 1 + rnd.Intn(60) {
+			var set charset.Set
+			for range rnd.Intn(5) {
+				lo := rune(rnd.Intn(300))
+				set = append(set, charset.Range{Lo: lo, Hi: lo + rune(rnd.Intn(40))})
+			}
+			set = set.Normalize()
+			cs := newCharSet(set)
+			for ch := rune(0); ch < 128; ch++ {
+				if got := cs.ASCII[ch>>6]&(1<<(uint(ch)&63)) != 0; got != set.Contains(ch) {
+					t.Fatalf("%v: ASCII mask says %v for %U", set, got, ch)
+				}
+			}
+			sets = append(sets, &cs)
+			for _, r := range set {
+				points = append(points, r.Lo, r.Hi+1)
+			}
+		}
+		slices.Sort(points)
+		points = slices.Compact(points)
+		var a, b Classes
+		ca, cb := a.bySignature(points, sets, lines), b.byRefinement(points, sets, lines)
+		if !slices.Equal(ca, cb) || a.N != b.N || !reflect.DeepEqual(a.member, b.member) {
+			t.Fatalf("signature: %d classes %v, refinement: %d classes %v", a.N, ca, b.N, cb)
 		}
 	}
 }

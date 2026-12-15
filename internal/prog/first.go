@@ -54,9 +54,10 @@ func first(p *Prog) *First {
 		in := &p.Insts[pc]
 		switch in.Op {
 		case InstChar:
-			f.ascii[0] |= in.ASCII[0]
-			f.ascii[1] |= in.ASCII[1]
-			if n := len(in.Set); n > 0 && in.Set[n-1].Hi >= utf8.RuneSelf {
+			set := in.Chars.Set
+			f.ascii[0] |= in.Chars.ASCII[0]
+			f.ascii[1] |= in.Chars.ASCII[1]
+			if n := len(set); n > 0 && set[n-1].Hi >= utf8.RuneSelf {
 				f.other = true
 			}
 		case InstMatch, InstBackref:
@@ -75,10 +76,14 @@ func first(p *Prog) *First {
 			pc = in.Out
 			continue
 		}
-		if in.Op != InstChar || len(in.Set) != 1 || in.Set[0].Lo != in.Set[0].Hi || b.Len() >= 64 {
+		if in.Op != InstChar || b.Len() >= 64 {
 			break
 		}
-		b.WriteRune(in.Set[0].Lo)
+		r, ok := onlyRune(in.Chars.Set)
+		if !ok {
+			break
+		}
+		b.WriteRune(r)
 		pc = in.Out
 	}
 	f.Prefix = b.String()

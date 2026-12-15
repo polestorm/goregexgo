@@ -1,8 +1,11 @@
 package prog
 
 import (
+	"slices"
 	"strings"
+	"unicode/utf8"
 
+	"github.com/polestorm/goregexgo/internal/charset"
 	"github.com/polestorm/goregexgo/internal/syntax"
 )
 
@@ -91,109 +94,117 @@ func (s *reqSet) addAll(t reqSet) {
 	}
 }
 
-// literal podaje napis, gdy poddrzewo pasuje do dokładnie jednego napisu, nie dłuższego niż maxRequiredLen.
-func literal(n *syntax.Node) (string, bool) {
-	switch n.Op {
-	case syntax.OpEmpty:
-		return "", true
-	case syntax.OpChar:
-		if len(n.Set) == 1 && n.Set[0].Lo == n.Set[0].Hi {
-			return string(n.Set[0].Lo), true
-		}
-	case syntax.OpGroup:
-		return literal(n.Sub[0])
-	case syntax.OpConcat:
-		var b strings.Builder
-		for _, sub := range n.Sub {
-			x, ok := literal(sub)
-			if !ok || b.Len()+len(x) > maxRequiredLen {
-				return "", false
-			}
-			b.WriteString(x)
-		}
-		return b.String(), true
-	case syntax.OpRepeat:
-		if n.Min != n.Max {
-			break
-		}
-		x, ok := literal(n.Sub[0])
-		if !ok || len(x)*n.Min > maxRequiredLen {
-			break
-		}
-		return strings.Repeat(x, n.Min), true
+// onlyRune podaje znak, gdy zbiór ma dokładnie jeden i wolno go szukać jako ciągu bajtów. U+FFFD nie wolno:
+// tak czytamy też każdy bajt, który nie jest poprawnym UTF-8, więc w tekście może nie być jego trzech bajtów.
+func onlyRune(set charset.Set) (rune, bool) {
+	if len(set) != 1 || set[0].Lo != set[0].Hi || set[0].Lo == utf8.RuneError || !utf8.ValidRune(set[0].Lo) {
+		return 0, false
 	}
-	return "", false
+	return set[0].Lo, true
+}
+
+// need to wynik dla poddrzewa: gdy pasuje ono do dokładnie jednego napisu nie dłuższego niż maxRequiredLen,
+// to ten napis (exact), a w przeciwnym razie zbiór napisów wymaganych.
+type need struct {
+	exact bool
+	text  string
+	set   reqSet
+}
+
+func (n *need) all() reqSet {
+	if n.exact {
+		var s reqSet
+		s.add(n.text)
+		return s
+	}
+	return n.set
 }
 
 // required liczy napisy, bez których poddrzewo nie ma dopasowania. Wynik może być niepełny (zbiór jest mały),
-// nigdy za duży. Drzewo ma już sprawdzoną głębokość (analyze).
-func required(n *syntax.Node) reqSet {
-	var s reqSet
-	if x, ok := literal(n); ok {
-		s.add(x)
-		return s
-	}
+// nigdy za duży. Każdy węzeł odwiedza raz. Drzewo ma już sprawdzoną głębokość (analyze).
+func required(n *syntax.Node) need {
 	switch n.Op {
+	case syntax.OpEmpty:
+		return need{exact: true}
+	case syntax.OpChar:
+		if r, ok := onlyRune(n.Set); ok {
+			return need{exact: true, text: string(r)}
+		}
+	case syntax.OpGroup:
+		return required(n.Sub[0])
 	case syntax.OpConcat:
 		// Sąsiednie poddrzewa o jednym napisie dają razem jeden napis wymagany.
-		var run strings.Builder
+		var buf [maxRequiredLen]byte
+		run, whole := buf[:0], true
+		var s reqSet
 		for _, sub := range n.Sub {
-			x, ok := literal(sub)
-			if !ok {
-				s.add(run.String())
-				run.Reset()
-				s.addAll(required(sub))
+			t := required(sub)
+			if !t.exact {
+				s.add(string(run))
+				run, whole = run[:0], false
+				s.addAll(t.set)
 				continue
 			}
-			if run.Len()+len(x) > maxRequiredLen {
-				s.add(run.String())
-				run.Reset()
+			if len(run)+len(t.text) > maxRequiredLen {
+				s.add(string(run))
+				run, whole = run[:0], false
 			}
-			run.WriteString(x)
+			run = append(run, t.text...)
 		}
-		s.add(run.String())
+		if whole {
+			return need{exact: true, text: string(run)}
+		}
+		s.add(string(run))
+		return need{set: s}
 	case syntax.OpAlternate:
-		s = required(n.Sub[0])
+		t := required(n.Sub[0])
+		s := t.all()
 		for _, sub := range n.Sub[1:] {
 			if s.n == 0 {
 				break
 			}
 			t := required(sub)
-			var both reqSet
-			for _, x := range s.s[:s.n] {
-				// Wspólny jest cały napis albo te jego znaki, które druga gałąź też ma w napisie wymaganym.
-				whole := false
-				for _, y := range t.s[:t.n] {
-					whole = whole || x == y
-				}
-				if whole {
-					both.add(x)
-					continue
-				}
-				for _, r := range x {
-					for _, y := range t.s[:t.n] {
-						if strings.ContainsRune(y, r) {
-							both.add(string(r))
-							break
-						}
-					}
+			s = common(s, t.all())
+		}
+		return need{set: s}
+	case syntax.OpRepeat:
+		if n.Min == 0 {
+			return need{exact: n.Max == 0}
+		}
+		t := required(n.Sub[0])
+		if t.exact && n.Min == n.Max && len(t.text)*n.Min <= maxRequiredLen {
+			return need{exact: true, text: strings.Repeat(t.text, n.Min)}
+		}
+		return need{set: t.all()}
+	}
+	return need{}
+}
+
+// common zostawia to, co wymagają obie gałęzie: cały napis albo te jego znaki, które druga gałąź też ma
+// w napisie wymaganym.
+func common(s, t reqSet) reqSet {
+	var both reqSet
+	for _, x := range s.s[:s.n] {
+		if slices.Contains(t.s[:t.n], x) {
+			both.add(x)
+			continue
+		}
+		for i, r := range x {
+			for _, y := range t.s[:t.n] {
+				if strings.ContainsRune(y, r) {
+					both.add(x[i : i+utf8.RuneLen(r)])
+					break
 				}
 			}
-			s = both
-		}
-	case syntax.OpGroup:
-		s = required(n.Sub[0])
-	case syntax.OpRepeat:
-		if n.Min >= 1 {
-			s = required(n.Sub[0])
 		}
 	}
-	return s
+	return both
 }
 
 // requiredStrings podaje napisy wymagane, od najlepszego (better).
 func requiredStrings(root *syntax.Node) []string {
-	s := required(root)
+	t := required(root)
+	s := t.all()
 	if s.n == 0 {
 		return nil
 	}

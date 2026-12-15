@@ -18,6 +18,11 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
   next character, such as `[a-z0-9]+` or `(\d{4})-(\d{2})-(\d{2})` (ADR 0008). Same matches and
   groups; fewer steps are reported. The three `findall` workloads take between a fifth and two fifths of the
   time of v0.1.0.
+- 2026-12-15: compiling an expression and using it a few times takes between 14 and 71% less time than in v0.1.0
+  (ADR 0009): fewer allocations in the parser, the compiler and the automaton. Same results and steps.
+- 2026-12-15: fixed: U+FFFD written in an expression matches a byte of the input that is not valid UTF-8, but
+  not when it was part of a string the search looks for first, so the answer could depend on the length of the
+  input. Present in v0.1.0; valid UTF-8 input was never affected.
 - 2026-12-15: `tools/bench` has two more search workloads, where the required strings are in the text and a
   match is not. The recorded result of the README does not have them yet.
 

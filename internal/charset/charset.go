@@ -7,7 +7,8 @@
 package charset
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"unicode/utf8"
 )
 
@@ -32,7 +33,7 @@ func (s Set) Normalize() Set {
 	if len(s) == 0 {
 		return nil
 	}
-	sort.Slice(s, func(i, j int) bool { return s[i].Lo < s[j].Lo })
+	slices.SortFunc(s, func(a, b Range) int { return cmp.Compare(a.Lo, b.Lo) })
 	out := s[:1]
 	for _, r := range s[1:] {
 		last := &out[len(out)-1]

@@ -42,16 +42,15 @@ const (
 )
 
 type dfa struct {
-	nc      int     // liczba klas razem z końcem napisu
-	trans   []int32 // stan × klasa: następny stan albo wartość ujemna
-	cost    []int32 // stan × klasa: kroki przejścia
-	off     []int32 // początek jądra stanu w arena; off[i+1] to koniec
-	ctx     []uint8 // kontekst stanu
-	arena   []int32 // jądra stanów: posortowane numery instrukcji
-	index   map[string]int32
+	nc      int      // liczba klas razem z końcem napisu
+	trans   []int32  // stan × klasa: następny stan albo wartość ujemna
+	cost    []int32  // stan × klasa: kroki przejścia
+	off     []int32  // początek jądra stanu w arena; off[i+1] to koniec
+	ctx     []uint8  // kontekst stanu
+	arena   []int32  // jądra stanów: posortowane numery instrukcji
+	index   []int32  // tablica skrótów: numer kolejny stanu plus 1 albo 0; długość to potęga dwójki
 	start   [8]int32 // stan początkowy dla kontekstu albo dfaUnknown
 	fresh   bool     // tablice właśnie opróżniono: następnego stanu nie wolno odrzucić z braku pamięci
-	key     []byte
 	next    []int32
 	stack   []int32
 	peak    int
@@ -64,7 +63,7 @@ type dfa struct {
 }
 
 func newDFA(p *prog.Prog) *dfa {
-	d := &dfa{nc: p.Classes.N + 1, index: map[string]int32{}, off: []int32{0}, first: p.First != nil, memory: defaultDFAMemory}
+	d := &dfa{nc: p.Classes.N + 1, first: p.First != nil, memory: defaultDFAMemory}
 	for i := range d.start {
 		d.start[i] = dfaUnknown
 	}
@@ -72,6 +71,11 @@ func newDFA(p *prog.Prog) *dfa {
 	if p.Counters > 0 {
 		d.width = 2 + p.Counters
 	}
+	// Miejsce na pierwsze stany jednym przydziałem, najwyżej 32 KB; dalej tablice rosną jak zwykle.
+	rows := max(3, min(max(8, len(p.Insts)/2), 4096/d.nc))
+	cells := make([]int32, 2*rows*d.nc)
+	d.trans, d.cost = cells[:0:rows*d.nc], cells[rows*d.nc:rows*d.nc]
+	d.off = append(make([]int32, 0, rows+1), 0)
 	d.idle()
 	return d
 }
@@ -96,17 +100,43 @@ func (d *dfa) idle() {
 	}
 }
 
+// hash miesza jądro i kontekst stanu (mnożenie przez stałą nieparzystą i przesunięcie na każdą liczbę).
+func hash(kernel []int32, ctx uint8) uint32 {
+	h := uint64(ctx) + 1
+	for _, pc := range kernel {
+		h = (h ^ uint64(uint32(pc))) * 0x9e3779b97f4a7c15
+		h ^= h >> 29
+	}
+	return uint32(h ^ h>>32)
+}
+
+// slot szuka w tablicy skrótów stanu o jądrze kernel i kontekście ctx: podaje jego miejsce i numer kolejny albo
+// wolne miejsce i -1. Wypełnienie jest najwyżej połówkowe, więc wolne miejsce zawsze jest.
+func (d *dfa) slot(kernel []int32, ctx uint8) (at, ord int) {
+	mask := len(d.index) - 1
+	for at = int(hash(kernel, ctx)) & mask; ; at = (at + 1) & mask {
+		ord = int(d.index[at]) - 1
+		if ord < 0 || d.ctx[ord] == ctx && slices.Equal(d.arena[d.off[ord]:d.off[ord+1]], kernel) {
+			return at, ord
+		}
+	}
+}
+
 // intern podaje numer stanu o jądrze kernel i kontekście ctx; tworzy go, gdy go nie ma.
 func (d *dfa) intern(kernel []int32, ctx uint8) int32 {
-	d.key = append(d.key[:0], ctx)
-	for _, pc := range kernel {
-		d.key = append(d.key, byte(pc), byte(pc>>8), byte(pc>>16), byte(pc>>24))
+	if 2*(len(d.ctx)+1) > len(d.index) {
+		d.index = make([]int32, max(16, 2*len(d.index)))
+		for ord, c := range d.ctx {
+			at, _ := d.slot(d.arena[d.off[ord]:d.off[ord+1]], c)
+			d.index[at] = int32(ord) + 1
+		}
 	}
-	if st, ok := d.index[string(d.key)]; ok {
-		return st
+	at, ord := d.slot(kernel, ctx)
+	if ord >= 0 {
+		return int32(ord * d.nc)
 	}
+	d.index[at] = int32(len(d.ctx)) + 1
 	st := int32(len(d.ctx) * d.nc)
-	d.index[string(d.key)] = st
 	d.ctx = append(d.ctx, ctx)
 	d.arena = append(d.arena, kernel...)
 	d.off = append(d.off, int32(len(d.arena)))

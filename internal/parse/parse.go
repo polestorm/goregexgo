@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/polestorm/goregexgo/internal/charset"
@@ -107,7 +108,7 @@ func Parse(pattern string, opts Options) (*Result, *Error) {
 	if xpath && opts.Literal {
 		var sub []*syntax.Node
 		for _, c := range pattern {
-			sub = append(sub, syntax.Char(p.charSet(c)))
+			sub = append(sub, p.char(p.charSet(c)))
 		}
 		return &Result{Tree: syntax.Concat(sub...)}, nil
 	}
@@ -162,6 +163,37 @@ type parser struct {
 	parents             []int
 	open                []int
 	backrefs, usesNames bool
+
+	// Węzły, listy poddrzew i zbiory jednego znaku przydzielamy blokami: wyrażenie ma ich tyle, ile znaków.
+	nodes  []syntax.Node
+	lists  []*syntax.Node
+	ranges []charset.Range
+	stack  []*syntax.Node // poddrzewa gałęzi i alternatyw, które jeszcze czytamy
+}
+
+// block to wielkość następnego bloku: tyle, ile zostało znaków wyrażenia, w granicach od 4 do 64.
+func (p *parser) block() int { return min(max(len(p.src)-p.pos+1, 4), 64) }
+
+func (p *parser) node(n syntax.Node) *syntax.Node {
+	if len(p.nodes) == cap(p.nodes) {
+		p.nodes = make([]syntax.Node, 0, p.block())
+	}
+	p.nodes = append(p.nodes, n)
+	return &p.nodes[len(p.nodes)-1]
+}
+
+// list kopiuje poddrzewa do bloku list.
+func (p *parser) list(sub ...*syntax.Node) []*syntax.Node {
+	if len(p.lists)+len(sub) > cap(p.lists) {
+		p.lists = make([]*syntax.Node, 0, max(len(sub), p.block()))
+	}
+	at := len(p.lists)
+	p.lists = append(p.lists, sub...)
+	return p.lists[at:len(p.lists):len(p.lists)]
+}
+
+func (p *parser) char(set charset.Set) *syntax.Node {
+	return p.node(syntax.Node{Op: syntax.OpChar, Set: set})
 }
 
 func (p *parser) fail(format string, args ...any) *Error {
@@ -204,8 +236,16 @@ func (p *parser) charSet(c rune) charset.Set {
 	if p.fold {
 		return unitab.Fold(c)
 	}
-	return charset.Set{{Lo: c, Hi: c}}
+	if len(p.ranges) == cap(p.ranges) {
+		p.ranges = make([]charset.Range, 0, p.block())
+	}
+	at := len(p.ranges)
+	p.ranges = append(p.ranges, charset.Range{Lo: c, Hi: c})
+	return charset.Set(p.ranges[at : at+1 : at+1])
 }
+
+// dot to zbiór kropki bez flagi s.
+var dot = sync.OnceValue(func() charset.Set { return complement(charset.Of('\n', '\r')) })
 
 func complement(s charset.Set) charset.Set { return s.Invert().Intersect(unitab.XMLChars) }
 
@@ -218,21 +258,24 @@ func (p *parser) regExp() (*syntax.Node, *Error) {
 	if p.eof() || p.peek() != '|' {
 		return first, nil
 	}
-	branches := []*syntax.Node{first}
+	base := len(p.stack)
+	p.stack = append(p.stack, first)
 	for !p.eof() && p.peek() == '|' {
 		p.next()
 		b, err := p.branch()
 		if err != nil {
 			return nil, err
 		}
-		branches = append(branches, b)
+		p.stack = append(p.stack, b)
 	}
-	return syntax.Alternate(branches...), nil
+	n := p.node(syntax.Node{Op: syntax.OpAlternate, Sub: p.list(p.stack[base:]...)})
+	p.stack = p.stack[:base]
+	return n, nil
 }
 
 // branch ::= piece*
 func (p *parser) branch() (*syntax.Node, *Error) {
-	var pieces []*syntax.Node
+	base := len(p.stack)
 	for !p.eof() {
 		c := p.peek()
 		if c == '|' || c == ')' {
@@ -242,15 +285,17 @@ func (p *parser) branch() (*syntax.Node, *Error) {
 		if err != nil {
 			return nil, err
 		}
-		pieces = append(pieces, piece)
+		p.stack = append(p.stack, piece)
 	}
+	pieces := p.stack[base:]
+	p.stack = p.stack[:base]
 	switch len(pieces) {
 	case 0:
-		return &syntax.Node{Op: syntax.OpEmpty}, nil
+		return p.node(syntax.Node{Op: syntax.OpEmpty}), nil
 	case 1:
 		return pieces[0], nil
 	}
-	return syntax.Concat(pieces...), nil
+	return p.node(syntax.Node{Op: syntax.OpConcat, Sub: p.list(pieces...)}), nil
 }
 
 // piece ::= atom quantifier?; quantifier ::= ( [?*+] | '{' quantity '}' ) '?'?
@@ -286,7 +331,7 @@ func (p *parser) piece() (*syntax.Node, *Error) {
 		p.next()
 		lazy = true
 	}
-	return syntax.Repeat(atom, min, max, lazy), nil
+	return p.node(syntax.Node{Op: syntax.OpRepeat, Sub: p.list(atom), Min: min, Max: max, Lazy: lazy}), nil
 }
 
 // quantity czyta '{' quantity '}': {n}, {n,} albo {n,m} z n <= m.
@@ -340,13 +385,13 @@ func (p *parser) atom() (*syntax.Node, *Error) {
 		if err != nil {
 			return nil, err
 		}
-		return syntax.Char(set), nil
+		return p.char(set), nil
 	case '.':
 		p.next()
 		if p.xpath && p.opts.DotAll {
-			return syntax.Char(unitab.XMLChars), nil
+			return p.char(unitab.XMLChars), nil
 		}
-		return syntax.Char(complement(charset.Of('\n', '\r'))), nil
+		return p.char(dot()), nil
 	case '^', '$':
 		if !p.xpath {
 			break // w XSD to zwykłe znaki
@@ -361,7 +406,7 @@ func (p *parser) atom() (*syntax.Node, *Error) {
 		case c == '$':
 			op = syntax.OpEndText
 		}
-		return &syntax.Node{Op: op}, nil
+		return p.node(syntax.Node{Op: op}), nil
 	case '\\':
 		if d := p.peekAt(1); p.xpath && d >= '1' && d <= '9' {
 			return p.backReference()
@@ -373,7 +418,7 @@ func (p *parser) atom() (*syntax.Node, *Error) {
 		if single >= 0 {
 			set = p.charSet(single)
 		}
-		return syntax.Char(set), nil
+		return p.char(set), nil
 	case '?', '*', '+', ')', '{', '}', ']', '|':
 		return nil, p.fail("unexpected %q", c)
 	}
@@ -382,7 +427,7 @@ func (p *parser) atom() (*syntax.Node, *Error) {
 		p.pos -= utf8.RuneLen(c)
 		return nil, p.fail("the character %U is not an XML character", c)
 	}
-	return syntax.Char(p.charSet(c)), nil
+	return p.char(p.charSet(c)), nil
 }
 
 func (p *parser) group() (*syntax.Node, *Error) {
@@ -422,7 +467,7 @@ func (p *parser) group() (*syntax.Node, *Error) {
 	}
 	p.closed[number-1] = true
 	p.open = p.open[:len(p.open)-1]
-	return syntax.Group(number, sub), nil
+	return p.node(syntax.Node{Op: syntax.OpGroup, Sub: p.list(sub), Index: number}), nil
 }
 
 // backReference czyta \N i sprawdza je (F&O 5.6.1.4).

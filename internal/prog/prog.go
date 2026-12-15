@@ -107,18 +107,40 @@ type Inst struct {
 	Slot     uint8 // numer licznika: głębokość zagnieżdżenia pętli z licznikiem
 	Depth    uint8 // ile liczników należy do stanu wątku w tej instrukcji
 	Out, Arg int32
-	Min, Max int32 // InstCntLoop, InstCntInc; Max równe -1: bez górnej granicy
-	Set      charset.Set
-	CSet     int32     // InstChar: numer zbioru w Prog.Classes
-	ASCII    [2]uint64 // zbiór Set dla znaków poniżej 128
+	Min, Max int32    // InstCntLoop, InstCntInc; Max równe -1: bez górnej granicy
+	CSet     int32    // InstChar: numer zbioru w Prog.Classes
+	Chars    *CharSet // InstChar; kopie ciała licznika dzielą jeden zbiór
+}
+
+// CharSet to zbiór znaków instrukcji InstChar.
+type CharSet struct {
+	Set   charset.Set
+	ASCII [2]uint64 // zbiór Set dla znaków poniżej 128
+}
+
+func newCharSet(set charset.Set) CharSet {
+	s := CharSet{Set: set}
+	for _, r := range set {
+		if r.Lo >= 128 {
+			break // przedziały są posortowane
+		}
+		lo, hi := uint(max(r.Lo, 0)), uint(min(r.Hi, 127))
+		if lo < 64 {
+			s.ASCII[0] |= ^uint64(0) << lo & (^uint64(0) >> (63 - min(hi, 63)))
+		}
+		if hi >= 64 {
+			s.ASCII[1] |= ^uint64(0) << (max(lo, 64) - 64) & (^uint64(0) >> (127 - hi))
+		}
+	}
+	return s
 }
 
 // Matches mówi, czy instrukcja InstChar przyjmuje znak c.
 func (i *Inst) Matches(c rune) bool {
 	if c < 128 {
-		return i.ASCII[c>>6]&(1<<(uint(c)&63)) != 0
+		return i.Chars.ASCII[c>>6]&(1<<(uint(c)&63)) != 0
 	}
-	return i.Set.Contains(c)
+	return i.Chars.Set.Contains(c)
 }
 
 // Prog to skompilowane wyrażenie.
@@ -203,6 +225,31 @@ type compiler struct {
 
 	backtrack bool
 	maxRef    int // największy numer grupy w odwołaniu wstecznym
+
+	// recent pamięta zbiory ostatnio wydanych węzłów znaku, żeby kopie ciała licznika dzieliły jeden.
+	recent [4]struct {
+		node  *syntax.Node
+		chars *CharSet
+	}
+	recentAt int
+	sets     []CharSet // blok zbiorów
+}
+
+func (c *compiler) chars(n *syntax.Node) *CharSet {
+	for i := range c.recent {
+		if c.recent[i].node == n {
+			return c.recent[i].chars
+		}
+	}
+	if len(c.sets) == cap(c.sets) {
+		c.sets = make([]CharSet, 0, min(max(2*cap(c.sets), 4), 64))
+	}
+	c.sets = append(c.sets, newCharSet(n.Set))
+	s := &c.sets[len(c.sets)-1]
+	r := &c.recent[c.recentAt%len(c.recent)]
+	r.node, r.chars = n, s
+	c.recentAt++
+	return s
 }
 
 func (c *compiler) isCounter(n *syntax.Node) bool {
@@ -212,7 +259,8 @@ func (c *compiler) isCounter(n *syntax.Node) bool {
 
 // hasBackref szuka odwołania wstecznego bez rekurencji (drzewo nie jest jeszcze sprawdzone).
 func hasBackref(root *syntax.Node) bool {
-	stack := []*syntax.Node{root}
+	var buf [64]*syntax.Node
+	stack := append(buf[:0], root)
 	for len(stack) > 0 {
 		n := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
@@ -416,7 +464,41 @@ func (c *compiler) analyze(n *syntax.Node, depth, cdepth int) (info, *Error) {
 // frag to fragment programu: początek i lista pól, które trzeba jeszcze skierować na ciąg dalszy.
 type frag struct {
 	start int32
-	outs  []int32 // numer instrukcji << 1, plus 1 dla pola Arg
+	outs  outs
+}
+
+// outs to lista pól do skierowania, zapisana w samych tych polach: pole trzyma następny element listy, więc
+// lista nie zajmuje osobnej pamięci, a łączenie dwóch list to jeden zapis. Element to numer instrukcji << 1,
+// plus 1 dla pola Arg; endOuts kończy listę. Każde pole należy do najwyżej jednej listy.
+type outs struct{ head, tail int32 }
+
+const endOuts = -1
+
+// one daje listę jednego pola.
+func (c *compiler) one(o int32) outs {
+	*c.field(o) = endOuts
+	return outs{o, o}
+}
+
+// none to lista pusta.
+func none() outs { return outs{endOuts, endOuts} }
+
+func (c *compiler) field(o int32) *int32 {
+	if o&1 == 0 {
+		return &c.insts[o>>1].Out
+	}
+	return &c.insts[o>>1].Arg
+}
+
+func (c *compiler) join(a, b outs) outs {
+	if a.head == endOuts {
+		return b
+	}
+	if b.head == endOuts {
+		return a
+	}
+	*c.field(a.tail) = b.head
+	return outs{a.head, b.tail}
 }
 
 func (c *compiler) inst(op InstOp) int32 {
@@ -424,13 +506,10 @@ func (c *compiler) inst(op InstOp) int32 {
 	return int32(len(c.insts) - 1)
 }
 
-func (c *compiler) patch(outs []int32, target int32) {
-	for _, o := range outs {
-		if o&1 == 0 {
-			c.insts[o>>1].Out = target
-		} else {
-			c.insts[o>>1].Arg = target
-		}
+func (c *compiler) patch(l outs, target int32) {
+	for o := l.head; o != endOuts; {
+		f := c.field(o)
+		o, *f = *f, target
 	}
 }
 
@@ -441,21 +520,12 @@ func (c *compiler) emit(n *syntax.Node) frag {
 	switch n.Op {
 	case syntax.OpChar:
 		pc := c.inst(InstChar)
-		i := &c.insts[pc]
-		i.Set = n.Set
-		for _, r := range n.Set {
-			if r.Lo >= 128 {
-				break // przedziały są posortowane
-			}
-			for ch := r.Lo; ch <= r.Hi && ch < 128; ch++ {
-				i.ASCII[ch>>6] |= 1 << (uint(ch) & 63)
-			}
-		}
-		return frag{pc, []int32{out(pc)}}
+		c.insts[pc].Chars = c.chars(n)
+		return frag{pc, c.one(out(pc))}
 	case syntax.OpBeginText, syntax.OpEndText, syntax.OpBeginLine, syntax.OpEndLine:
 		pc := c.inst(InstAssert)
 		c.insts[pc].Arg = int32(n.Op)
-		return frag{pc, []int32{out(pc)}}
+		return frag{pc, c.one(out(pc))}
 	case syntax.OpConcat:
 		if len(n.Sub) == 0 {
 			break
@@ -468,7 +538,7 @@ func (c *compiler) emit(n *syntax.Node) frag {
 		}
 		return f
 	case syntax.OpAlternate:
-		var f frag
+		f := frag{outs: none()}
 		prev := int32(-1)
 		link := func(target int32) {
 			if prev < 0 {
@@ -481,14 +551,14 @@ func (c *compiler) emit(n *syntax.Node) frag {
 			if i == len(n.Sub)-1 {
 				g := c.emit(sub)
 				link(g.start)
-				f.outs = append(f.outs, g.outs...)
+				f.outs = c.join(f.outs, g.outs)
 				break
 			}
 			sp := c.inst(InstSplit)
 			link(sp)
 			g := c.emit(sub)
 			c.insts[sp].Out = g.start
-			f.outs = append(f.outs, g.outs...)
+			f.outs = c.join(f.outs, g.outs)
 			prev = sp
 		}
 		return f
@@ -500,16 +570,16 @@ func (c *compiler) emit(n *syntax.Node) frag {
 		closing := c.inst(InstSave)
 		c.insts[closing].Arg = int32(2*n.Index + 1)
 		c.patch(g.outs, closing)
-		return frag{open, []int32{out(closing)}}
+		return frag{open, c.one(out(closing))}
 	case syntax.OpRepeat:
 		return c.emitRepeat(n)
 	case syntax.OpBackref:
 		pc := c.inst(InstBackref)
 		c.insts[pc].Arg, c.insts[pc].Fold = int32(n.Index), n.Fold
-		return frag{pc, []int32{out(pc)}}
+		return frag{pc, c.one(out(pc))}
 	}
 	pc := c.inst(InstJmp) // OpEmpty i pusta konkatenacja
-	return frag{pc, []int32{out(pc)}}
+	return frag{pc, c.one(out(pc))}
 }
 
 // split wydaje rozgałęzienie między ciałem a wyjściem z pętli: zachłanne woli ciało, leniwe wyjście. Zwraca
@@ -527,22 +597,22 @@ func (c *compiler) emitRepeat(n *syntax.Node) frag {
 	switch {
 	case n.Max == 0:
 		pc := c.inst(InstJmp)
-		return frag{pc, []int32{out(pc)}}
+		return frag{pc, c.one(out(pc))}
 	case n.Min == 1 && n.Max == 1:
 		return c.emit(body)
 	case n.Min == 0 && n.Max == 1:
 		sp, toBody, exit := c.split(n.Lazy)
 		g := c.emit(body)
-		c.patch([]int32{toBody}, g.start)
-		return frag{sp, append(g.outs, exit)}
+		*c.field(toBody) = g.start
+		return frag{sp, c.join(g.outs, c.one(exit))}
 	case c.isCounter(n):
 		// niżej
 	case n.Min == 0 && n.Max == syntax.Unbounded:
 		sp, toBody, exit := c.split(n.Lazy)
 		g := c.emit(body)
-		c.patch([]int32{toBody}, g.start)
+		*c.field(toBody) = g.start
 		c.patch(g.outs, sp)
-		return frag{sp, []int32{exit}}
+		return frag{sp, c.one(exit)}
 	case n.Min == 1 && n.Max == syntax.Unbounded:
 		return c.emitPlus(n)
 	}
@@ -562,7 +632,7 @@ func (c *compiler) emitRepeat(n *syntax.Node) frag {
 		}
 		c.insts[inc].Free = c.counters[n]
 		c.insts[loop].Out = g.start
-		return frag{init, []int32{arg(loop)}}
+		return frag{init, c.one(arg(loop))}
 	}
 	// Kopie: Min ciał obowiązkowych, potem pętla albo łańcuch ciał opcjonalnych.
 	var f frag
@@ -586,15 +656,15 @@ func (c *compiler) emitRepeat(n *syntax.Node) frag {
 		add(c.emitPlus(n))
 		return f
 	}
-	var exits []int32
+	exits := none()
 	for range n.Max - n.Min {
 		sp, toBody, exit := c.split(n.Lazy)
 		g := c.emit(body)
-		c.patch([]int32{toBody}, g.start)
+		*c.field(toBody) = g.start
 		add(frag{sp, g.outs})
-		exits = append(exits, exit)
+		exits = c.join(exits, c.one(exit))
 	}
-	f.outs = append(f.outs, exits...)
+	f.outs = c.join(f.outs, exits)
 	return f
 }
 
@@ -603,6 +673,6 @@ func (c *compiler) emitPlus(n *syntax.Node) frag {
 	g := c.emit(n.Sub[0])
 	sp, toBody, exit := c.split(n.Lazy)
 	c.patch(g.outs, sp)
-	c.patch([]int32{toBody}, g.start)
-	return frag{g.start, []int32{exit}}
+	*c.field(toBody) = g.start
+	return frag{g.start, c.one(exit)}
 }

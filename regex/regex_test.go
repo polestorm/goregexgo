@@ -668,3 +668,30 @@ func TestMeasureStepBudget(t *testing.T) {
 		t.Logf("^%-12s on 1,000,000 characters, no match, without backtracking: %v", pattern, d)
 	}
 }
+
+// Bajt, który nie jest poprawnym UTF-8, czytamy jako U+FFFD. Znak U+FFFD w wyrażeniu pasuje do niego zawsze tak
+// samo: na krótkim i długim napisie, także gdy jest początkiem albo częścią napisu wymaganego.
+// REQ: CORE-015
+func TestInvalidUTF8(t *testing.T) {
+	long := strings.Repeat("a", 200)
+	x, err := CompileXSD("a*\uFFFDb", XSDOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"aa\xffb", long + "\xffb", long + "\uFFFDb"} {
+		if ok, err := x.MatchString(s); !ok || err != nil {
+			t.Errorf("a*\\uFFFDb on %d bytes: %v, %v", len(s), ok, err)
+		}
+	}
+	for _, p := range []string{"a\uFFFDb", "a[\uFFFDz]b", "a?\uFFFDb", "\uFFFDb"} {
+		re, err := CompileXPath(p, Flags{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ok, _ := re.MatchString(long + "\xffb")
+		all, _ := re.FindAll(long + "\xffb")
+		if !ok || len(all) != 1 || all[0][1] != 202 {
+			t.Errorf("%q: %v, %v", p, ok, all)
+		}
+	}
+}

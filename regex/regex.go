@@ -2,6 +2,7 @@ package regex
 
 import (
 	"sync"
+	"sync/atomic"
 
 	"github.com/polestorm/goregexgo/internal/exec"
 	"github.com/polestorm/goregexgo/internal/parse"
@@ -119,7 +120,7 @@ type Regexp struct {
 	empty    bool
 	emptyErr error
 	limits   Limits
-	machines *sync.Pool
+	machines *machines
 }
 
 // WithLimits returns a copy of the expression that matches under the given limits. The copy shares the
@@ -127,12 +128,58 @@ type Regexp struct {
 func (re *Regexp) WithLimits(l Limits) *Regexp {
 	c := *re
 	c.limits = l
-	c.machines = newPool(re.prog, l)
+	c.machines = newMachines(re.prog, l)
 	return &c
 }
 
-func newPool(p *prog.Prog, l Limits) *sync.Pool {
-	return &sync.Pool{New: func() any { return exec.New(p, exec.Limits{MaxStates: l.MaxStates, MaxSteps: l.MaxSteps}) }}
+// machines keeps the machines of an expression between calls. The first calls use a single place: an expression
+// compiled for a few values then pays for one machine and not for a pool. The pool takes over for good when two
+// calls meet, after singleUses calls, or after a call on a long input, so an expression in steady use does not
+// share one memory cell between goroutines, and large tables can be freed by the garbage collector.
+type machines struct {
+	prog   *prog.Prog
+	limits exec.Limits
+	spare  atomic.Pointer[exec.Machine]
+	uses   atomic.Int32
+	pooled atomic.Bool
+	pool   sync.Pool
+}
+
+const (
+	singleUses  = 64
+	singleInput = 1 << 12
+)
+
+func newMachines(p *prog.Prog, l Limits) *machines {
+	return &machines{prog: p, limits: exec.Limits{MaxStates: l.MaxStates, MaxSteps: l.MaxSteps}}
+}
+
+func (ms *machines) get(input int) *exec.Machine {
+	if ms.pooled.Load() {
+		if m, ok := ms.pool.Get().(*exec.Machine); ok {
+			return m
+		}
+	}
+	return ms.getSlow(input)
+}
+
+func (ms *machines) getSlow(input int) *exec.Machine {
+	m := ms.spare.Swap(nil) // once pooled, a machine left by a call that began before the switch
+	if n := ms.uses.Add(1); !ms.pooled.Load() && (n >= singleUses || input > singleInput || (m == nil && n > 1)) {
+		ms.pooled.Store(true)
+	}
+	if m == nil {
+		m = exec.New(ms.prog, ms.limits)
+	}
+	return m
+}
+
+func (ms *machines) put(m *exec.Machine) {
+	if ms.pooled.Load() {
+		ms.pool.Put(m)
+	} else {
+		ms.spare.Store(m)
+	}
 }
 
 // CompileXPath compiles a regular expression of XPath 3.1 with the given flags. \i and \c follow XML 1.0 Fifth
@@ -165,8 +212,10 @@ func compile(pattern string, opts parse.Options) (*Regexp, error) {
 		return nil, &Error{Code: code, Message: cerr.Message}
 	}
 	re := &Regexp{prog: p, whole: opts.Flavor == parse.XSD10, parents: res.Parents, names: res.UsesNames}
-	re.machines = newPool(p, Limits{})
-	re.empty, re.emptyErr = re.MatchString("")
+	re.machines = newMachines(p, Limits{})
+	if p.MinLen == 0 { // otherwise the empty string is too short
+		re.empty, re.emptyErr = re.MatchString("")
+	}
 	return re, nil
 }
 
@@ -192,8 +241,7 @@ func (re *Regexp) MatchString(s string) (bool, error) {
 // may need; they do not measure the time it took: an answer found in tables kept from earlier calls costs the
 // same steps as the first one.
 func (re *Regexp) MatchStringSteps(s string, maxSteps int64) (matched bool, steps int64, err error) {
-	m := re.machine(maxSteps)
-	defer re.machines.Put(m)
+	m := re.machine(maxSteps, len(s))
 	var ok bool
 	var xerr *exec.Error
 	if re.whole {
@@ -201,11 +249,13 @@ func (re *Regexp) MatchStringSteps(s string, maxSteps int64) (matched bool, step
 	} else {
 		_, ok, xerr = m.Search(s, 0, -1)
 	}
-	return ok, m.Steps(), wrap(xerr)
+	steps = m.Steps()
+	re.machines.put(m)
+	return ok, steps, wrap(xerr)
 }
 
-func (re *Regexp) machine(maxSteps int64) *exec.Machine {
-	m := re.machines.Get().(*exec.Machine)
+func (re *Regexp) machine(maxSteps int64, input int) *exec.Machine {
+	m := re.machines.get(input)
 	if maxSteps == 0 {
 		maxSteps = re.limits.MaxSteps
 	}
@@ -226,8 +276,8 @@ func (re *Regexp) FindAll(s string) ([][]int, error) {
 // FindAllSteps is [Regexp.FindAll] with a budget of steps for this call, for all matches together, and it
 // reports the number of steps the call took; see [Regexp.MatchStringSteps].
 func (re *Regexp) FindAllSteps(s string, maxSteps int64) (matches [][]int, steps int64, err error) {
-	m := re.machine(maxSteps)
-	defer re.machines.Put(m)
+	m := re.machine(maxSteps, len(s))
+	defer re.machines.put(m)
 	if re.whole {
 		caps, ok, err := m.Full(s, re.prog.NumGroups)
 		if err != nil || !ok {
