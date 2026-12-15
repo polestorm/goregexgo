@@ -62,3 +62,9 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
   to compile on 32-bit platforms.
 - 2026-12-15: the comparison table of the README has a column for goregexgo and shows the time of each engine
   as a multiple of the time of goregexgo; `tools/bench -summary` prints that number. Same recorded result.
+- 2026-12-15: the repository is public and the test workflow runs. Its first run found two things, neither in
+  the matching code: the block table behind `\p{IsX}` existed only for Unicode 15.0.0, so the tests failed with
+  Go 1.27, whose `unicode` package follows Unicode 17.0.0; and a test read `go.mod` with Windows line endings.
+  There is now one block table for each Unicode version of the supported Go releases, chosen by a build
+  constraint (`blocks.go` for Go 1.26, `blocks_go127.go` for Go 1.27 and later), and text files are checked
+  out with LF on every system. A program built with Go 1.26 is byte for byte the same as before the change.

@@ -17,7 +17,8 @@ A test that needs a fetched file is skipped with a hint when the file is missing
 
 | File | Used by | Licence |
 |---|---|---|
-| `unicode/Blocks-15.0.0.txt` | `tools/gentables`: the block table behind `\p{IsX}` of the XPath flavour | Unicode License |
+| `unicode/Blocks-15.0.0.txt` | `tools/gentables`: the block table behind `\p{IsX}` of the XPath flavour, built with Go 1.26 | Unicode License |
+| `unicode/Blocks-17.0.0.txt` | `tools/gentables`: the same table built with Go 1.27 or later | Unicode License |
 | `unicode/Blocks-3.1.txt` | `tools/gentables`: the block names of XML Schema Part 2, appendix F, for the XSD 1.0 flavour | Unicode License |
 | `w3c/REC-xml-20001006.html` | `tools/gentables`: the name characters of XML 1.0 Second Edition behind `\i` and `\c` | W3C Document License |
 | `qt3/fn/matches.re.xml` | `TestQT3MatchesRE` in `regex`: 1,009 test cases of regular expression syntax (three more are commented out in the file) | W3C Test Suite License, W3C 3-clause BSD License |

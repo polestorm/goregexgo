@@ -5,7 +5,13 @@
       "path": "unicode/Blocks-15.0.0.txt",
       "url": "https://www.unicode.org/Public/15.0.0/ucd/Blocks.txt",
       "sha256": "529dc5d0f6386d52f2f56e004bbfab48ce2d587eea9d38ba546c4052491bd820",
-      "note": "Unicode Character Database 15.0.0, Blocks.txt: source of internal/unitab/blocks.go"
+      "note": "Unicode Character Database 15.0.0, Blocks.txt: source of internal/unitab/blocks.go (Go 1.26)"
+    },
+    {
+      "path": "unicode/Blocks-17.0.0.txt",
+      "url": "https://www.unicode.org/Public/17.0.0/ucd/Blocks.txt",
+      "sha256": "c0edefaf1a19771e830a82735472716af6bf3c3975f6c2a23ffbe2580fbbcb15",
+      "note": "Unicode Character Database 17.0.0, Blocks.txt: source of internal/unitab/blocks_go127.go (Go 1.27 and later)"
     },
     {
       "path": "unicode/Blocks-3.1.txt",

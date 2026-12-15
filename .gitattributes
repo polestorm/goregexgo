@@ -1,3 +1,5 @@
+# Pliki tekstowe mają w drzewie roboczym końce wierszy LF na każdym systemie: testy czytają je co do bajta.
+* text=auto eol=lf
 # Dane testowe są porównywane co do bajta: git ich nie przekształca.
 /testdata/** -text
 /**/testdata/** -text

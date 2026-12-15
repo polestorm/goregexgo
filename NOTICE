@@ -5,9 +5,9 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Material by other authors in this repository:
 
-- internal/unitab/blocks.go and the block table of internal/unitab/xml10.go are generated from Blocks.txt of
-  the Unicode Character Database 15.0.0 and from Blocks-4.txt of Unicode 3.1.
-  Copyright (c) 1991-2022 Unicode, Inc. All rights reserved. Distributed under the Unicode License
+- internal/unitab/blocks.go, internal/unitab/blocks_go127.go and the block table of internal/unitab/xml10.go
+  are generated from Blocks.txt of the Unicode Character Database 15.0.0 and 17.0.0 and from Blocks-4.txt of
+  Unicode 3.1. Copyright (c) 1991-2025 Unicode, Inc. All rights reserved. Distributed under the Unicode License
   (https://www.unicode.org/license.txt).
 
 - The name character tables of internal/unitab (xml10.go and the Fifth Edition tables in unitab.go) are the
