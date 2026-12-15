@@ -19,3 +19,20 @@ dopisujemy je z datą, gdy etap 1 pokaże tempo.
 - etap 2 przypina wersje specyfikacji w `provenance.md` i pobiera QT3 manifestem z przypiętym commitem;
 - przed etapem 5: lista kandydatów do porównania i publiczny wsad (pytanie 6 w `adr/open-questions.md`);
 - XSD 1.1 i odmiana zgodna z RE2 albo Perlem: po v0.1.0, osobnymi decyzjami.
+
+## Po v0.1.0
+
+Decyzja właściciela z 2026-12-15: „wydajemy v0.1.0 z obecnym kodem, poprawki w v0.2.0”. Kod v0.1.0 to kod
+`a5f6397` (późniejsze commity zmieniają tylko testy i dokumenty). Do v0.2.0, każda zmiana z ADR, powtórzonym
+pomiarem `tools/bench` i nowym fuzzingiem, w tej kolejności:
+
+1. szukanie po literale ze środka wyrażenia, gdy wyrażenie zaczyna się klasą znaków albo `.*` (pomiar na
+   `a4728be`: szukanie adresu 33 razy wolniej niż `coregex` i 2 razy wolniej niż `go-re2`, `.*` z literałem
+   1,6 raza wolniej niż `coregex`); przy okazji znak wymagany dla liter bez rozróżniania wielkości (1,4 raza
+   wolniej niż `go-re2`);
+2. `FindAll` dla gęstych krótkich dopasowań (słowa: 1,2 raza wolniej niż `regexp`, 2,1 raza niż `coregex`;
+   daty z grupami: 1,7 raza wolniej niż `go-re2`);
+3. kompilacja wyrażenia używanego kilka razy (do 1,95 raza wolniej niż `regexp`, do 18,5 raza niż `regexp2`).
+
+Bez zmian zostaje stały koszt wywołania (160 ns wobec 10 ns `coregex` dla `(a*)*b` bez `b` w napisie).
+

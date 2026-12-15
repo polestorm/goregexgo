@@ -60,3 +60,5 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
   identifier must have a documentation comment; a digest of the results of a fixed set of expressions and
   inputs is checked on every platform and with several goroutines. A test of `internal/prog` no longer fails
   to compile on 32-bit platforms.
+- 2026-12-15: the comparison table of the README has a column for goregexgo and shows the time of each engine
+  as a multiple of the time of goregexgo; `tools/bench -summary` prints that number. Same recorded result.

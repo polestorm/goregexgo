@@ -490,13 +490,13 @@ func summarize(file string) error {
 	if len(names) < 2 {
 		return errors.New("no candidates in the result")
 	}
-	fmt.Println("candidate\tgroup\tworkloads\tnot measured\tgoregexgo faster\tsmallest ratio\tgeometric mean\tlargest ratio")
+	fmt.Println("candidate\tgroup\tworkloads\tnot measured\tgoregexgo faster\tsmallest ratio\tgeometric mean\tlargest ratio\ttime relative to goregexgo")
 	for _, name := range names[1:] {
 		for _, g := range groups {
 			k := key{name, g}
 			rs := ratios[k]
 			if len(rs) == 0 {
-				fmt.Printf("%s\t%s\t%d\t%d\t\t\t\t\n", name, g, missing[k], missing[k])
+				fmt.Printf("%s\t%s\t%d\t%d\t\t\t\t\t\n", name, g, missing[k], missing[k])
 				continue
 			}
 			faster, logs := 0, 0.0
@@ -506,7 +506,14 @@ func summarize(file string) error {
 				}
 				logs += math.Log(r)
 			}
-			fmt.Printf("%s\t%s\t%d\t%d\t%d\t%.2f\t%.2f\t%.2f\n", name, g, len(rs)+missing[k], missing[k], faster, slices.Min(rs), math.Exp(logs/float64(len(rs))), slices.Max(rs))
+			mean := math.Exp(logs / float64(len(rs)))
+			// Ostatnia kolumna to odwrotność średniej: czas kandydata jako wielokrotność czasu goregexgo,
+			// w tej postaci podaje go tabela w README.
+			relative := strconv.FormatFloat(1/mean, 'f', 0, 64)
+			if 1/mean < 10 {
+				relative = strconv.FormatFloat(1/mean, 'f', 1, 64)
+			}
+			fmt.Printf("%s\t%s\t%d\t%d\t%d\t%.2f\t%.2f\t%.2f\t%s\n", name, g, len(rs)+missing[k], missing[k], faster, slices.Min(rs), mean, slices.Max(rs), relative)
 		}
 	}
 	return nil

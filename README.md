@@ -4,26 +4,30 @@ A regular expression engine in pure Go for the regular expressions of XPath 3.1 
 W3C recommendations and the Unicode standards. It does not use the `regexp` package of the standard library, has
 no cgo and no dependencies outside the standard library.
 
-Compared with five other engines for Go (geometric mean of the time of goregexgo divided by the time of the
-other engine, so below 1 goregexgo is faster; in brackets the workloads in which goregexgo is faster;
-2026-12-14, Apple M4)[^1]:
+Compared with five other engines for Go: the time each needs for the same work, as a multiple of the time of
+goregexgo, so goregexgo is 1 and a lower number is faster (2026-12-14, Apple M4)[^1]:
 
-| | `regexp` (Go 1.26.6) | `grafana/regexp` | `coregex` | `go-re2` | `regexp2` | Fastest |
-|---|---|---|---|---|---|---|
-| Validating short values against an expression | 0.25 (9 of 9) | 0.25 (9 of 9) | 0.06 (6 of 6)[^2] | 0.29 (9 of 9) | 0.17 (9 of 9) | 🥇 goregexgo |
-| Searching 1 MB of text for a match | 0.15 (7 of 7) | 0.14 (7 of 7) | 0.41 (4 of 7) | 0.74 (4 of 7) | 0.08 (7 of 7) | 🥇 goregexgo |
-| Finding all matches with their groups | 0.58 (2 of 3) | 0.57 (2 of 3) | 0.24 (1 of 3) | 0.84 (2 of 3) | 0.45 (3 of 3) | 🥇 goregexgo |
-| Counted repetition up to 1000 | 0.04 (4 of 4) | 0.04 (4 of 4) | 0.10 (3 of 3)[^2] | 0.22 (3 of 4) | 0.06 (4 of 4) | 🥇 goregexgo |
-| Expressions that are exponential for a backtracking engine | below 0.01 (4 of 4) | below 0.01 (4 of 4) | 0.43 (2 of 4) | 0.02 (4 of 4) | no result[^3] | 🥇 goregexgo |
-| Compiling an expression and using it a few times | 0.90 (4 of 9) | 0.95 (3 of 9) | 0.08 (6 of 6)[^2] | 0.06 (9 of 9) | 2.00 (3 of 9) | 🥇 `regexp2` |
-| Back-references, `(a)\1` | no | no | no | no | yes | |
-| Counted repetition above 1000, `a{5000}` | no | no | no | no | not measured | |
-| Replacing, splitting, matching on bytes, named groups, Perl syntax | yes | yes | yes | yes | yes | goregexgo has none |
+| | goregexgo | `regexp` (Go 1.26.6) | `grafana/regexp` | `coregex` | `go-re2` | `regexp2` |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Validating short values against an expression | 1 🥇 | 4.0 | 4.1 | 17[^2] | 3.4 | 5.8 |
+| Searching 1 MB of text for a match | 1 🥇 | 6.7 | 6.9 | 2.4 | 1.3 | 12 |
+| Finding all matches with their groups | 1 🥇 | 1.7 | 1.7 | 4.1 | 1.2 | 2.2 |
+| Counted repetition up to 1000 | 1 🥇 | 25 | 27 | 10[^2] | 4.6 | 17 |
+| Expressions that are exponential for a backtracking engine | 1 🥇 | 659 | 646 | 2.3 | 46 | no result[^3] |
+| Compiling an expression and using it a few times | 1 | 1.1 | 1.1 | 13[^2] | 15 | 0.5 🥇 |
+| Back-references, `(a)\1` | yes | no | no | no | no | yes |
+| Counted repetition above 1000, `a{5000}` | yes | no | no | no | no | not measured |
+| Replacing, splitting, matching on bytes, named groups, Perl syntax | no | yes | yes | yes | yes | yes |
+
+Each of the six rows with numbers is an average over several different tasks of that kind (three to nine;
+the geometric mean of the ratios of the times). The medal goes to the engine the average favours; that does
+not mean it won every task of the row. Where another engine is faster in a single task is listed under
+"Where it is weaker" below, and every measurement is in the recorded result.
 
 [^1]: The candidates and their versions, the workloads, the tool and the method are in
     [docs/methodology.md](docs/methodology.md), the recorded result in
     [docs/bench/2026-12-14-a4728be.tsv](docs/bench/2026-12-14-a4728be.tsv); `go run . -summary` in
-    `tools/bench` prints these numbers from it. One machine, one run of the tool.
+    `tools/bench` prints these numbers from it (the last column). One machine, one run of the tool.
 [^2]: `coregex` v0.12.24 is left out of the workloads where it gave no usable result: in two of the nine
     validation expressions its answers differ from those of the other five engines, and in two workloads one
     pass took more than 5 s. Newer versions of `coregex` need Go 1.27 and were not measured.

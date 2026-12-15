@@ -82,8 +82,9 @@ go run . -summary result.tsv
 
 The second command prints, for every candidate and group, the number of workloads, how many were not measured,
 in how many goregexgo is faster, and the smallest, the geometric mean and the largest ratio over the measured
-ones. The numbers of the README table are this output for the
-recorded result.
+ones. Its last column is the inverse of the geometric mean: the time of the candidate as a multiple of the time
+of goregexgo, above 1 where goregexgo is faster. The README table shows that column for the recorded result,
+with goregexgo as 1.
 
 ## The recorded result
 
