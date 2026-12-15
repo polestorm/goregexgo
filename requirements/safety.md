@@ -6,7 +6,7 @@ Status: przyjęte
 
 | Id | Wymaganie |
 |---|---|
-| SAFE-001 | Dla wyrażenia bez odwołań wstecznych liczba kroków dopasowania nie przekracza (długość napisu + 1) × koszt programu, niezależnie od wzorca; test na wzorcach złośliwych pokazuje wzrost liniowy. Test liczy kroki, nie czas zegarowy. |
+| SAFE-001 | Dla wyrażenia bez odwołań wstecznych liczba kroków dopasowania nie przekracza (długość napisu + 1) × koszt programu, niezależnie od wzorca; test na wzorcach złośliwych pokazuje wzrost liniowy. Test liczy kroki, nie czas zegarowy. Przy szukaniu z pozycjami w programie jednoznacznym granicą jest (długość napisu + 1) × (koszt programu + 3) + 64 (ADR 0008). |
 | SAFE-002 | Na jednej pozycji napisu jest odwiedzanych najwyżej tyle stanów, ile wynosi koszt programu; pamięć dopasowania zależy od tej liczby i liczby grup, nie od długości napisu. |
 | SAFE-005 | Limity zagnieżdżenia drzewa i rozmiaru programu są sprawdzane przed alokacją programu; przekroczenie daje błąd ze stałym kodem. Zero oznacza wartość domyślną, wartość ujemna brak limitu. |
 | SAFE-006 | Kompilacja ma czas i pamięć ograniczone przez limity, także dla liczników zagnieżdżonych: rozmiar po skopiowaniu jest liczony arytmetycznie, bez kopiowania. |

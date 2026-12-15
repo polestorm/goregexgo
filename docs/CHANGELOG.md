@@ -5,7 +5,7 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
 
 ## Unreleased
 
-- 2026-12-15: required strings in place of required characters (ADR 0007, proposed). The compiler now keeps up
+- 2026-12-15: required strings in place of required characters (ADR 0007). The compiler now keeps up
   to three strings that occur in every match, each a run of adjacent literal characters of the expression
   (`.org` in `[a-z]+@[a-z]+\.org`), and a search in a text without one of them answers without reading the
   text character by character. Answers are unchanged; the number of steps is lower where the characters were
@@ -14,6 +14,10 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
   transition table, so the matching loop adds and reads where it used to multiply (ADR 0007). Same answers and
   step counts; long values validate about 30% faster, short ones up to 8%, searches that read the whole text
   between 4 and 33% faster.
+- 2026-12-15: `FindAll` follows a single thread for an expression in which at most one instruction can take the
+  next character, such as `[a-z0-9]+` or `(\d{4})-(\d{2})-(\d{2})` (ADR 0008). Same matches and
+  groups; fewer steps are reported. The three `findall` workloads take between a fifth and two fifths of the
+  time of v0.1.0.
 - 2026-12-15: `tools/bench` has two more search workloads, where the required strings are in the text and a
   match is not. The recorded result of the README does not have them yet.
 

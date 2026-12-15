@@ -37,7 +37,8 @@ pomiarem `tools/bench` i nowym fuzzingiem, w tej kolejności:
 3. kompilacja wyrażenia używanego kilka razy (do 1,95 raza wolniej niż `regexp`, do 18,5 raza niż `regexp2`).
 
 Stan 2026-12-15: punkt 1, ADR 0007: napisy wymagane (przyjęte) i numer stanu automatu jako początek wiersza
-(przyjęte) zrobione. Następny jest punkt 2.
+(przyjęte) zrobione. Punkt 2, ADR 0008 (przyjęty): pozycje jednym wątkiem dla wyrażeń jednoznacznych,
+zrobione. Następny jest punkt 3.
 
 **Odłożone, do powrotu przy optymalizacji** (decyzja właściciela z 2026-12-15): szukanie od literału w środku
 wyrażenia automatem odwróconym (ADR 0007, część 2). Pomiar: w najgorszym przypadku 1,9 raza wolniej niż

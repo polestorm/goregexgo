@@ -302,6 +302,18 @@ func check(tree *syntax.Node, input string) string {
 		if r.all, err = m.FindAll(input, p.NumGroups); err != nil {
 			return budget(err)
 		}
+		// To samo torem z listami wątków także wtedy, gdy program jest jednoznaczny i ma własną tablicę.
+		lists := New(p, Limits{})
+		lists.noSingle = true
+		for _, in := range []string{input, input + input + input} {
+			for _, groups := range []int{0, p.NumGroups} {
+				got, e1 := m.FindAll(in, groups)
+				want, e2 := lists.FindAll(in, groups)
+				if e1 == nil && e2 == nil && !reflect.DeepEqual(got, want) {
+					return r, fmt.Sprintf("FindAll on %q with %d groups: single %v, lists %v", in, groups, got, want)
+				}
+			}
+		}
 		if _, yes, _ := m.Search(input, 0, -1); yes != (r.search != nil) {
 			return r, "Search without positions disagrees"
 		}

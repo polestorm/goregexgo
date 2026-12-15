@@ -213,6 +213,7 @@ type Machine struct {
 
 	bt        *backtracker // tor z nawrotami, gdy program go wymaga
 	dfa       *dfa         // automat z tablicą przejść dla pytania bez pozycji, gdy program ma klasy znaków
+	noSingle  bool         // testy zgodności: nie używaj tablicy programu jednoznacznego
 	keepSteps bool         // FindAll: kroki kolejnych szukań sumują się do jednego budżetu
 
 	// Domknięcie liczone dla automatu (dfa.go): kotwice sprawdza kontekst stanu, nie napis.
@@ -358,6 +359,14 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 	m.ncap = 2 * (groups + 1)
 	m.yesno = groups < 0
 	if p.Counters == 0 && groups >= 0 {
+		if t := m.singleTable(full); t != nil {
+			m.states, m.peak = 1, 1
+			caps, ok, rest, err := m.runSingle(t, s, from)
+			if rest < 0 {
+				return caps, ok, err
+			}
+			from = rest
+		}
 		return m.runSlim(s, from, full)
 	}
 	m.states, m.peak = 0, 0

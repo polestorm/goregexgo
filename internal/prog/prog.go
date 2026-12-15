@@ -146,6 +146,7 @@ type Prog struct {
 	// Required to napisy (UTF-8, najwyżej maxRequiredLen bajtów każdy), z których każdy występuje w każdym
 	// dopasowaniu: napis bez któregoś z nich nie pasuje i nie trzeba go czytać znak po znaku. Od najlepszego.
 	Required []string
+	single   *lazySingle // patrz Single
 }
 
 // maxClassCounter to największa wartość licznika, przy której program z licznikami dostaje klasy znaków,
@@ -271,6 +272,7 @@ func Compile(root *syntax.Node, opts Options) (*Prog, *Error) {
 		p.First = first(p)
 	}
 	p.Required = requiredStrings(root)
+	p.single = &lazySingle{}
 	return p, nil
 }
 

@@ -1,0 +1,145 @@
+package exec
+
+import (
+	"math/rand"
+	"os"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/polestorm/goregexgo/internal/prog"
+	"github.com/polestorm/goregexgo/internal/syntax"
+)
+
+// Które programy mają tablicę programu jednoznacznego.
+// REQ: CORE-017
+func TestSingleTable(t *testing.T) {
+	a, b, lower, digit := lit("a"), lit("b"), set('a', 'z'), set('0', '9')
+	for _, tt := range []struct {
+		name string
+		tree *syntax.Node
+		want bool
+	}{
+		{"[a-z]+", plus(lower), true},
+		{"([0-9]{4})-([0-9]{2})", cat(group(1, rep(digit, 4, 4)), lit("-"), group(2, rep(digit, 2, 2))), true},
+		{"(a|b)+", plus(group(1, alt(a, b))), true},
+		{"[a-z]+?", lazy(lower, 1, syntax.Unbounded), true},
+		{"[a-z]+?a: pętla i wyjście na ten sam znak", cat(lazy(lower, 1, syntax.Unbounded), a), false},
+		{"a|ab", alt(a, lit("ab")), false},
+		{"a*: pasuje do napisu pustego", star(a), false},
+		{"^a", cat(&syntax.Node{Op: syntax.OpBeginText}, a), false},
+	} {
+		p := compile(t, tt.tree, prog.Options{})
+		if got := p.Single() != nil; got != tt.want {
+			t.Errorf("%s: table %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// Tablica programu jednoznacznego daje te same dopasowania i pozycje grup co listy wątków, także na długich
+// napisach i od środka napisu, a liczba kroków nie zależy od tego, co maszyna liczyła wcześniej.
+// REQ: CORE-017, DET-004
+func TestSingleAgrees(t *testing.T) {
+	seed, n := int64(20261215), 60000
+	if v, err := strconv.ParseInt(os.Getenv("GOREGEXGO_SEED"), 10, 64); err == nil {
+		seed = v
+	}
+	if v, err := strconv.Atoi(os.Getenv("GOREGEXGO_CASES")); err == nil {
+		n = v
+	}
+	if testing.Short() {
+		n /= 10
+	}
+	g := &generator{rnd: rand.New(rand.NewSource(seed))}
+	used, matched := 0, 0
+	for i := range n {
+		g.groups = 0
+		tree := g.node(4)
+		p, err := prog.Compile(tree, prog.Options{})
+		if err != nil || p.Single() == nil {
+			continue
+		}
+		used++
+		single, lists := New(p, Limits{}), New(p, Limits{})
+		lists.noSingle = true
+		for range 4 {
+			input := g.input() + g.input() + g.input()
+			for _, groups := range []int{0, p.NumGroups} {
+				got, e1 := single.FindAll(input, groups)
+				steps := single.Steps()
+				want, e2 := lists.FindAll(input, groups)
+				if e1 != nil || e2 != nil || !reflect.DeepEqual(got, want) {
+					t.Fatalf("case %d: %s on %q: single %v (%v), lists %v (%v)", i, re2(tree), input, got, e1, want, e2)
+				}
+				matched += len(got)
+				fresh := New(p, Limits{})
+				if _, _ = fresh.FindAll(input, groups); fresh.Steps() != steps {
+					t.Fatalf("case %d: %s on %q: %d steps, a fresh machine %d", i, re2(tree), input, steps, fresh.Steps())
+				}
+			}
+			from := min(len(input), 3)
+			a, ok1, _ := single.Search(input, from, p.NumGroups)
+			b, ok2, _ := lists.Search(input, from, p.NumGroups)
+			if ok1 != ok2 || (ok1 && !same(a, b)) {
+				t.Fatalf("case %d: %s on %q from %d: single %v, lists %v", i, re2(tree), input, from, a, b)
+			}
+		}
+	}
+	if used < n/100 || matched == 0 {
+		t.Errorf("%d programs of %d with a table, %d matches: the test did not exercise them", used, n, matched)
+	}
+}
+
+// Nieudane próby nie psują liniowości: [a-z]+@ w długim ciągu liter z @ przed nim, od każdej litery próba do
+// końca ciągu. Po przekroczeniu limitu pracy resztę przejmują listy wątków. Budżet kroków działa w obu.
+// REQ: CORE-017, SAFE-001, SAFE-009
+func TestSingleLinear(t *testing.T) {
+	p := compile(t, cat(plus(set('a', 'z')), lit("@")), prog.Options{})
+	if p.Single() == nil {
+		t.Fatal("no table")
+	}
+	m := New(p, Limits{})
+	for _, n := range []int{1000, 10000, 100000} {
+		input := strings.Repeat("a", n) + " @"
+		all, err := m.FindAll(input, 0)
+		if len(all) != 0 || err != nil {
+			t.Fatalf("%d: %v, %v", n, all, err)
+		}
+		if bound := int64(len(input)+1) * (p.Cost + failedPerByte + 1); m.Steps() > bound+failedBase {
+			t.Errorf("%d letters: %d steps, the bound is %d", n, m.Steps(), bound)
+		}
+		// Dopasowanie za długim ciągiem: ta sama pozycja, choć znalazł ją drugi tor.
+		caps, ok, err := m.Search(input+" x@", 0, 0)
+		if !ok || err != nil || caps[0] != len(input)+1 {
+			t.Errorf("%d: %v, %v, %v", n, caps, ok, err)
+		}
+	}
+	m.SetMaxSteps(500)
+	if _, err := m.FindAll(strings.Repeat("a", 100000)+"@", 0); err == nil || err.Code != CodeBudget || m.Steps() != 501 {
+		t.Errorf("budget of 500: %v, %d steps", err, m.Steps())
+	}
+}
+
+// Zapis pozycji po tymczasowym dopasowaniu: dłuższa próba zmienia grupę i się nie udaje, więc zostają pozycje
+// z ostatniego dopasowania.
+// REQ: CORE-017, CORE-004
+func TestSingleKeepsMatch(t *testing.T) {
+	// (a)(?:-(a))*(?:-(b)c)? ma wybór po "-", więc osobne znaki: (a)(?:-(a))*(?:\+(b)c)?
+	tree := cat(group(1, lit("a")), star(cat(lit("-"), group(2, lit("a")))), opt(cat(lit("+"), group(3, lit("b")), lit("c"))))
+	p := compile(t, tree, prog.Options{})
+	if p.Single() == nil {
+		t.Fatal("no table")
+	}
+	m := New(p, Limits{})
+	for input, want := range map[string][]int{
+		"a-a-a+b":  {0, 5, 0, 1, 4, 5, -1, -1},
+		"a-a+bc":   {0, 6, 0, 1, 2, 3, 4, 5},
+		"a-":       {0, 1, 0, 1, -1, -1, -1, -1},
+		"ż-a-a-ż+": {3, 6, 3, 4, 5, 6, -1, -1},
+	} {
+		if got, ok, err := m.Search(input, 0, 3); !ok || err != nil || !same(got, want) {
+			t.Errorf("%q: %v, %v, %v, want %v", input, got, ok, err, want)
+		}
+	}
+}

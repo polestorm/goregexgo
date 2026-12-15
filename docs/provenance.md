@@ -21,6 +21,10 @@ not read, and which code of our own was moved here.
     shared offset. Used for loops whose body is one character (ADR 0006). The construction in the code was
     worked out from the semantics of our own counter loops; the articles were not open while it was written,
     and the code that accompanies the second one was never read.
+  - A. Brüggemann-Klein, D. Wood, "One-Unambiguous Regular Languages", Information and Computation 142 (1998), and
+    the Unique Particle Attribution rule of XML Schema Part 1: the notion of an expression in which the next
+    character alone decides how to go on. Used to find positions with one thread (ADR 0008). The table and the
+    way positions are recorded were worked out from our own program model; no text was open while writing it.
 
 Pinned for stage 2 (2026-12-14): the texts above in the editions named; the files that tables are generated
 from and the test sets, each with its address and SHA-256, are in `testdata/sources.json` (Unicode Character
