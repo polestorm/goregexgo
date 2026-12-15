@@ -1,7 +1,7 @@
 # ADR 0006: Znak wymagany i duże liczniki w pytaniu „czy pasuje”
 
-Status: proponowany (2026-12-14); zaimplementowany w drzewie roboczym na `1043755` na polecenie właściciela
-(„rób znak wymagany i duże liczniki”). Do przyjęcia: sposób, opisany niżej.
+Status: przyjęty (2026-12-15, właściciel: „przyjmuję ADR 0006”); zaimplementowany w `a4728be` na polecenie
+właściciela („rób znak wymagany i duże liczniki”), punkty 7 i 8 w `a5f6397`.
 
 ## Kontekst
 

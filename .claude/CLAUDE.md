@@ -39,6 +39,16 @@ pasuje” (`internal/exec/exec.go`: `visited`, `stepSet`; `statetab.go`). Przypa
 teraz liniowo; `FindAll` z dużym licznikiem bez zmian. Po commicie: powtórzyć pomiar `tools/bench` na commicie
 i zlecić fuzzing; sesje XPATH3 i XSD powinny zmierzyć jeszcze raz (kroki się zmieniają).
 
+**Stan po `a5f6397`** (2026-12-14 wieczór): ADR 0006 zacommitowany (`a4728be`, uzupełnienie `a5f6397`), **przyjęty
+2026-12-15**; pomiar sześciu silników powtórzony na `a4728be`; XPATH3 i XSD potwierdziły brak regresji.
+Kampanie do zebrania do `docs/test-log.md`: P16 `goregexgo-c380d13` (do ok. 03:09 15 grudnia), potem P16
+`goregexgo-a4728be` (do ok. 15:09), pgx2 `goregexgo-1fd3de3` (do ok. 06:16). Kandydat `a5f6397` zlecony po
+jednym fuzzerze (decyzja właściciela z 2026-12-14: dzielić kampanię na stacje, gdy kolejki są długie), start
+23:56: M6 `goregexgo-a5f6397` (`FuzzMatch`, 6 proc. × 4 h), E16 `goregexgo-a5f6397-2` (`FuzzTracks`, 10 proc.
+× 4 h 48 min; liczy się 5 rdzeni), M4 `goregexgo-a5f6397-3` (`FuzzCompileMatch`, 4 proc. × 6 h), M6
+`goregexgo-a5f6397-4` (`FuzzParse`, 6 proc. × 4 h, po pierwszym). Zadanie z kolejki M5 Pro wycofane przed
+startem (`queue.sh --drop`).
+
 Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`, `docs/adr/0003-limits.md`, `docs/adr/0004-back-references.md`, `docs/adr/0005-performance.md` i `docs/adr/0006-required-character-and-large-counters.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
 `docs/adr/open-questions.md`; `docs/brief.md` to założenia sprzed ADR 0001.
 
