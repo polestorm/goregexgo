@@ -145,9 +145,10 @@ libraries that will use the engine.
 
 ## How the comparison was measured
 
-`tools/bench` runs 36 workloads on goregexgo and on five other engines (`regexp`, `grafana/regexp`, `coregex`,
+`tools/bench` ran 36 workloads on goregexgo and on five other engines (`regexp`, `grafana/regexp`, `coregex`,
 `go-re2`, `regexp2`): the same expression written for each, inputs generated from a fixed seed, the answers
-compared with those of goregexgo, the median of five runs. The workloads, the
+compared with those of goregexgo, the median of five runs (the tool has two more workloads since; they
+will be in the next recorded result). The workloads, the
 commands and what the comparison does not show are in [docs/methodology.md](docs/methodology.md); the recorded
 result is [docs/bench/2026-12-15-0cb6e9e.tsv](docs/bench/2026-12-15-0cb6e9e.tsv), measured on the code of the
 release.

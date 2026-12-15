@@ -529,6 +529,39 @@ func TestRequiredCharacter(t *testing.T) {
 	}
 }
 
+// Napis wymagany dłuższy niż jeden znak: tekst ma wszystkie jego znaki, ale nie ma ich obok siebie, więc
+// odpowiedź pada bez uruchamiania toru, krok za bajt. Gdy napis jest, odpowiada tor.
+// REQ: CORE-015
+func TestRequiredString(t *testing.T) {
+	lower := set('a', 'z')
+	tree := cat(plus(lower), lit("@"), plus(lower), lit(".org"))
+	p := compile(t, tree, prog.Options{})
+	if got := strings.Join(p.Required, " "); got != ".org @" {
+		t.Fatalf("required strings %q", got)
+	}
+	m := New(p, Limits{})
+	absent := strings.Repeat("name@host.com or go. ", 5000)
+	for _, groups := range []int{-1, 0} {
+		if _, ok, err := m.Search(absent, 0, groups); ok || err != nil || m.Steps() != int64(len(absent)) {
+			t.Errorf("groups %d: %v, %v, %d steps for %d bytes", groups, ok, err, m.Steps(), len(absent))
+		}
+	}
+	if all, err := m.FindAll(absent, 0); len(all) != 0 || err != nil || m.Steps() != int64(len(absent)) {
+		t.Errorf("FindAll: %d, %v, %d steps", len(all), err, m.Steps())
+	}
+	// Napis wymagany jest, ale nie w dopasowaniu: odpowiada tor i odpowiedź jest ta sama.
+	if _, ok, err := m.Search(absent+".org", 0, -1); ok || err != nil || m.Steps() <= int64(len(absent)) {
+		t.Errorf("with the string outside a match: %v, %v, %d steps", ok, err, m.Steps())
+	}
+	present := absent + "name@host.org"
+	if caps, ok, err := m.Search(present, 0, 0); !ok || err != nil || caps[0] != len(absent) || caps[1] != len(present) {
+		t.Errorf("with a match: %v, %v, %v", caps, ok, err)
+	}
+	if all, err := m.FindAll(present+" x@y.org", 0); len(all) != 2 || err != nil {
+		t.Errorf("FindAll with two matches: %v, %v", all, err)
+	}
+}
+
 // Pytanie bez pozycji dla dużych liczników: wątek z mniejszym licznikiem zastępuje te z większym, a pętla
 // o ciele jednoznakowym ma jeden wątek na wszystkie wartości licznika. Kroki rosną liniowo z napisem.
 // REQ: CORE-016, SAFE-011

@@ -143,8 +143,8 @@ type Prog struct {
 	Classes *Classes
 	// First opisuje początek dopasowania; nil, gdy program pasuje do napisu pustego albo idzie torem z nawrotami.
 	First *First
-	// Required to znaki (jako napisy UTF-8), które występują w każdym dopasowaniu: napis bez któregoś z nich
-	// nie ma dopasowania. Najwyżej kilka, od najrzadszego.
+	// Required to napisy (UTF-8, najwyżej maxRequiredLen bajtów każdy), z których każdy występuje w każdym
+	// dopasowaniu: napis bez któregoś z nich nie pasuje i nie trzeba go czytać znak po znaku. Od najlepszego.
 	Required []string
 }
 

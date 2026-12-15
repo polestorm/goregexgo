@@ -181,37 +181,62 @@ func TestProgramFacts(t *testing.T) {
 	}
 }
 
-// Znaki wymagane: konkatenacja je sumuje, alternatywa zostawia wspólne, licznik od zera nie wymaga niczego.
+// Napisy wymagane: sąsiednie znaki konkatenacji łączą się w jeden napis, alternatywa zostawia to, co wspólne
+// (cały napis albo pojedyncze znaki), licznik od zera nie wymaga niczego.
 // REQ: CORE-015
 func TestRequired(t *testing.T) {
 	c := func(r rune) *syntax.Node { return syntax.Char(charset.Of(r)) }
+	word := func(s string) *syntax.Node {
+		var sub []*syntax.Node
+		for _, r := range s {
+			sub = append(sub, c(r))
+		}
+		return syntax.Concat(sub...)
+	}
 	b, x, dash := c('b'), c('X'), c('-')
 	ab := syntax.Char(charset.Set{{Lo: 'a', Hi: 'b'}})
+	lower := syntax.Char(charset.Set{{Lo: 'a', Hi: 'z'}})
+	any := syntax.Char(charset.Set{{Lo: 0, Hi: 0x10FFFF}})
+	plus := func(n *syntax.Node) *syntax.Node { return rep(n, 1, syntax.Unbounded) }
+	star := func(n *syntax.Node) *syntax.Node { return rep(n, 0, syntax.Unbounded) }
 	for _, tt := range []struct {
 		tree *syntax.Node
 		want string
 	}{
 		{a, "a"},
 		{ab, ""},
-		{syntax.Concat(rep(rep(a, 0, syntax.Unbounded), 0, syntax.Unbounded), b), "b"},
-		{syntax.Concat(a, dash, x), "- X a"},
+		{syntax.Concat(star(star(a)), b), "b"},
+		{syntax.Concat(a, dash, x), "a-X"},
 		{syntax.Alternate(syntax.Concat(a, b), syntax.Concat(b, x)), "b"},
+		{syntax.Alternate(syntax.Concat(a, b), syntax.Concat(a, b)), "ab"},
+		{syntax.Alternate(syntax.Concat(word("ab"), lower, word("cd")), syntax.Concat(word("cd"), lower, word("xb"))), "cd b"},
 		{syntax.Alternate(a, b), ""},
 		{syntax.Alternate(a, &syntax.Node{Op: syntax.OpEmpty}), ""},
-		{rep(syntax.Group(1, syntax.Concat(a, b)), 2, 5), "a b"},
+		{rep(syntax.Group(1, syntax.Concat(a, b)), 2, 5), "ab"},
+		{rep(syntax.Concat(a, b), 2, 2), "abab"},
 		{rep(a, 0, 5), ""},
 		{rep(a, 0, 0), ""},
 		{syntax.Concat(&syntax.Node{Op: syntax.OpBeginLine}, a, &syntax.Node{Op: syntax.OpEndText}), "a"},
 		{syntax.Concat(syntax.Group(1, a), &syntax.Node{Op: syntax.OpBackref, Index: 1}, b), "a b"},
-		// Najwyżej trzy, najrzadsze: znak spoza ASCII, interpunkcja, wielka litera przed małymi i odstępem.
-		{syntax.Concat(a, b, c(' '), x, dash, c('é')), "é - X"},
+		// Wyrażenia z pomiaru: adres i napis po dowolnych znakach.
+		{syntax.Concat(plus(lower), c('@'), plus(lower), word(".org")), ".org @"},
+		{syntax.Concat(word("total"), star(any), word("zzz")), "total zzz"},
+		// Grupa w środku ciągu znaków go nie przerywa.
+		{syntax.Concat(a, syntax.Group(1, word("-X")), b), "a-Xb"},
+		// Najwyżej trzy, najpierw te z najrzadszym znakiem, przy równych dłuższe: znak spoza ASCII,
+		// interpunkcja, wielka litera przed małymi literami.
+		{syntax.Concat(word("ab"), lower, word("cd"), lower, x, lower, dash, lower, c('é')), "é - X"},
+		{syntax.Concat(word("ab"), lower, word("cde"), lower, word("fg"), lower, word("hij")), "cde hij ab"},
+		// Napis dłuższy niż 64 bajty jest dzielony; część zawarta w innej nic nie dodaje.
+		{word(strings.Repeat("ab", 40)), strings.Repeat("ab", 32)},
+		{word(strings.Repeat("ab", 32) + "xyz"), strings.Repeat("ab", 32) + " xyz"},
 	} {
 		p, err := Compile(tt.tree, Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := strings.Join(p.Required, " "); got != tt.want {
-			t.Errorf("required characters: got %q, want %q", got, tt.want)
+			t.Errorf("required strings: got %q, want %q", got, tt.want)
 		}
 	}
 }

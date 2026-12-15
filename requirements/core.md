@@ -22,7 +22,7 @@ Status: przyjęte
 | CORE-003 | Oba tory wykonania dają dla wyrażenia bez odwołań wstecznych te same pozycje całości i grup. |
 | CORE-009 | Odwołanie wsteczne pasuje do tego samego ciągu znaków, który ostatnio dopasowała grupa; z flagą `i` bez rozróżniania wielkości liter; grupa, która nie brała udziału, daje napis pusty (F&O 5.6.1.4). |
 | CORE-014 | Odpowiedź „czy pasuje” (bez pozycji) liczona automatem z tablicą przejść jest taka sama jak odpowiedź toru bez nawrotów z pozycjami: dla szukania i dla całego napisu, z kotwicami, z licznikami w stanie automatu i przy stale opróżnianych tablicach. |
-| CORE-015 | Znak, który występuje w każdym dopasowaniu, jest wyznaczany przy kompilacji; szukanie w napisie bez takiego znaku odpowiada „brak dopasowania” bez uruchamiania toru, tak samo jak odpowiedziałby tor, i liczy krok za każdy bajt napisu. |
+| CORE-015 | Znak albo ciąg sąsiednich znaków (napis wymagany, ADR 0007), który występuje w każdym dopasowaniu, jest wyznaczany przy kompilacji; szukanie w napisie bez niego odpowiada „brak dopasowania” bez uruchamiania toru, tak samo jak odpowiedziałby tor, i liczy krok za każdy bajt napisu. |
 | CORE-016 | Odpowiedź „czy pasuje” liczona torem bez nawrotów z usuwaniem wątków zdominowanych i ze zbiorami liczników jest taka sama jak odpowiedź z pozycjami; wątek zdominowany przez wątek o wyższym pierwszeństwie nie zmienia też pozycji dopasowania (ADR 0006). |
 
 Status: szkic

@@ -415,9 +415,9 @@ func errCode(err error) Code {
 // i architekturze; zmienia się tylko razem z zachowaniem biblioteki (wtedy z wpisem w dzienniku zmian) albo
 // z wersją Unicode pakietu unicode.
 var resultDigests = map[string]string{
-	"15.0.0": "0d0d8f64d7225acf247d841d80d0b1d211019ed77e06b56ed976ebb9df34ede6", // Go 1.26
+	"15.0.0": "cf4c59450a85c5c464d1b5443165edf188eafd36930f1cfc85bf00ff493bc893", // Go 1.26
 	// Go 1.27: ten sam skrót, bo zestaw nie dotyka znaków, które zmieniły się między wersjami.
-	"17.0.0": "0d0d8f64d7225acf247d841d80d0b1d211019ed77e06b56ed976ebb9df34ede6",
+	"17.0.0": "cf4c59450a85c5c464d1b5443165edf188eafd36930f1cfc85bf00ff493bc893",
 }
 
 // REQ: DET-001

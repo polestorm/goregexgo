@@ -31,6 +31,9 @@ const (
 	defaultDFAMemory = 1 << 18
 )
 
+// Numer stanu to początek jego wiersza w tablicach trans i cost (numer kolejny razy liczba klas): pętla
+// dopasowania dodaje do niego klasę znaku i nie mnoży. Tablice ctx i off mają indeks kolejny, czyli stan / nc.
+
 // Bity kontekstu stanu.
 const (
 	ctxStart  = 1 << iota // pozycja 0 napisu
@@ -44,10 +47,10 @@ type dfa struct {
 	cost    []int32 // stan × klasa: kroki przejścia
 	off     []int32 // początek jądra stanu w arena; off[i+1] to koniec
 	ctx     []uint8 // kontekst stanu
-	skip    []bool  // stan szukania bez żywych wątków: wolno przeskoczyć do początku dopasowania
 	arena   []int32 // jądra stanów: posortowane numery instrukcji
 	index   map[string]int32
 	start   [8]int32 // stan początkowy dla kontekstu albo dfaUnknown
+	fresh   bool     // tablice właśnie opróżniono: następnego stanu nie wolno odrzucić z braku pamięci
 	key     []byte
 	next    []int32
 	stack   []int32
@@ -69,16 +72,28 @@ func newDFA(p *prog.Prog) *dfa {
 	if p.Counters > 0 {
 		d.width = 2 + p.Counters
 	}
+	d.idle()
 	return d
 }
 
 func (d *dfa) flush() {
-	d.trans, d.cost, d.off, d.ctx, d.arena, d.skip = d.trans[:0], d.cost[:0], d.off[:1], d.ctx[:0], d.arena[:0], d.skip[:0]
+	d.trans, d.cost, d.off, d.ctx, d.arena = d.trans[:0], d.cost[:0], d.off[:1], d.ctx[:0], d.arena[:0]
 	clear(d.index)
 	for i := range d.start {
 		d.start[i] = dfaUnknown
 	}
 	d.flushes++
+	d.idle()
+}
+
+// idle zakłada w pustych tablicach dwa stany szukania bez żywych wątków: numer 0 (po znaku innym niż #xA)
+// i nc (po #xA). Z nich wolno przeskoczyć do początku dopasowania, a pętla rozpoznaje je jednym porównaniem.
+// Program bez opisu początku dopasowania ich nie ma.
+func (d *dfa) idle() {
+	if d.first {
+		d.intern(nil, ctxSearch)
+		d.intern(nil, ctxSearch|ctxAfter)
+	}
 }
 
 // intern podaje numer stanu o jądrze kernel i kontekście ctx; tworzy go, gdy go nie ma.
@@ -90,10 +105,9 @@ func (d *dfa) intern(kernel []int32, ctx uint8) int32 {
 	if st, ok := d.index[string(d.key)]; ok {
 		return st
 	}
-	st := int32(len(d.ctx))
+	st := int32(len(d.ctx) * d.nc)
 	d.index[string(d.key)] = st
 	d.ctx = append(d.ctx, ctx)
-	d.skip = append(d.skip, d.first && len(kernel) == 0 && ctx&ctxSearch != 0)
 	d.arena = append(d.arena, kernel...)
 	d.off = append(d.off, int32(len(d.arena)))
 	for range d.nc {
@@ -107,12 +121,13 @@ func (d *dfa) intern(kernel []int32, ctx uint8) int32 {
 // przejście: st albo, gdy tablice zostały opróżnione, jego nowy numer.
 func (m *Machine) build(st int32, class int) int32 {
 	d, p := m.dfa, m.p
-	ctx := d.ctx[st]
+	ord := int(st) / d.nc
+	ctx := d.ctx[ord]
 	eof := class == d.nc-1
 	nl := class == p.Classes.NL
 	m.nextPosition()
 	d.stack = d.stack[:0]
-	kernel := d.arena[d.off[st]:d.off[st+1]]
+	kernel := d.arena[d.off[ord]:d.off[ord+1]]
 	d.next = d.next[:0]
 	visits, matched := 0, false
 	if p.Counters > 0 {
@@ -162,7 +177,7 @@ func (m *Machine) build(st int32, class int) int32 {
 	}
 	d.peak = max(d.peak, visits)
 	search := ctx&ctxSearch != 0
-	at := int(st)*d.nc + class
+	at := int(st) + class
 	d.cost[at] = int32(visits)
 	switch {
 	case m.maxStates > 0 && visits > m.maxStates:
@@ -177,14 +192,16 @@ func (m *Machine) build(st int32, class int) int32 {
 		if nl {
 			nctx |= ctxAfter
 		}
-		if (len(d.trans) + len(d.cost) + len(d.arena)) > d.memory {
+		if (len(d.trans)+len(d.cost)+len(d.arena)) > d.memory && !d.fresh {
 			// Opróżnienie: stan st dostaje nowy numer, a przejście liczymy jeszcze raz w pustych tablicach.
 			kernel = append([]int32(nil), kernel...)
 			d.flush()
+			d.fresh = true
 			return m.build(d.intern(kernel, ctx), class)
 		}
 		// intern może przenieść tablice, więc indeks liczymy po nim.
 		to := d.intern(d.next, nctx)
+		d.fresh = false
 		d.trans[at] = to
 	}
 	return st
@@ -294,19 +311,28 @@ func (m *Machine) runDFA(s string, from int, full bool) (bool, *Error) {
 	steps := m.steps
 	nc := d.nc
 	pos := from
+	// Stany szukania bez żywych wątków (numery 0 i nc, patrz idle) i stan początkowy szukania: z nich wolno
+	// przeskoczyć do pozycji, na której dopasowanie może się zacząć. Krok za każdy bajt.
+	idleMax := int32(-1)
+	if d.first && !full {
+		idleMax = int32(nc)
+		if to := m.p.First.Skip(s, pos); to > pos {
+			steps += int64(to - pos)
+			pos = to
+			st = 0
+			if cl.NL >= 0 && s[pos-1] == '\n' {
+				st = int32(nc)
+			}
+		}
+	}
 	for {
-		if d.skip[st] {
-			// Żaden wątek nie żyje: do pozycji, na której dopasowanie może się zacząć. Krok za każdy bajt.
+		if st <= idleMax {
 			if to := m.p.First.Skip(s, pos); to > pos {
 				steps += int64(to - pos)
 				pos = to
-				ctx = ctxSearch
+				st = 0
 				if cl.NL >= 0 && s[pos-1] == '\n' {
-					ctx |= ctxAfter
-				}
-				if st = d.start[ctx]; st == dfaUnknown {
-					st = d.intern(nil, ctx)
-					d.start[ctx] = st
+					st = int32(nc)
 				}
 			}
 		}
@@ -320,11 +346,11 @@ func (m *Machine) runDFA(s string, from int, full bool) (bool, *Error) {
 				class = cl.Of(r)
 			}
 		}
-		at := int(st)*nc + class
+		at := int(st) + class
 		to := d.trans[at]
 		if to == dfaUnknown {
 			st = m.build(st, class)
-			at = int(st)*nc + class
+			at = int(st) + class
 			to = d.trans[at]
 		}
 		steps += int64(d.cost[at])

@@ -36,5 +36,13 @@ pomiarem `tools/bench` i nowym fuzzingiem, w tej kolejności:
    daty z grupami: 1,7 raza wolniej niż `go-re2`);
 3. kompilacja wyrażenia używanego kilka razy (do 1,95 raza wolniej niż `regexp`, do 18,5 raza niż `regexp2`).
 
+Stan 2026-12-15: punkt 1, ADR 0007: napisy wymagane (przyjęte) i numer stanu automatu jako początek wiersza
+(przyjęte) zrobione. Następny jest punkt 2.
+
+**Odłożone, do powrotu przy optymalizacji** (decyzja właściciela z 2026-12-15): szukanie od literału w środku
+wyrażenia automatem odwróconym (ADR 0007, część 2). Pomiar: w najgorszym przypadku 1,9 raza wolniej niż
+`coregex`, 1,65 raza niż `go-re2`; szacowany zysk kilkukrotny w szukaniu, gdy literał jest w tekście,
+a dopasowania nie ma.
+
 Bez zmian zostaje stały koszt wywołania (160 ns wobec 10 ns `coregex` dla `(a*)*b` bez `b` w napisie).
 

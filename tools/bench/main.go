@@ -151,6 +151,8 @@ func workloads() []workload {
 		search("literal, absent", `payments received`, "", `payments received`, doc),
 		search("literal, case-insensitive, absent", `payments received`, "i", `(?i)payments received`, doc),
 		search("address", `[a-z]+@[a-z]+\.org`, "", `[a-z]+@[a-z]+\.org`, doc),
+		search("address after digits, absent", `[0-9]+@[a-z]+\.com`, "", `[0-9]+@[a-z]+\.com`, doc),
+		search("address before a digit, absent", `[a-z]+@[a-z]+\.com[0-9]`, "", `[a-z]+@[a-z]+\.com[0-9]`, doc),
 		search("alternation of words, absent", `invoices|orders|payments`, "", `invoices|orders|payments`, doc),
 		search("line of digits", `^\d+$`, "m", `(?m)^\p{Nd}+$`, doc),
 		search("short text, date", `\d{4}-\d{2}-\d{2}`, "", `\p{Nd}{4}-\p{Nd}{2}-\p{Nd}{2}`, short),
