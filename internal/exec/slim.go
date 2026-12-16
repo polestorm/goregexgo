@@ -29,14 +29,14 @@ func (m *Machine) runSlim(s string, from int, full bool) ([]int, bool, *Error) {
 	pos := from
 	m.nextPosition()
 	for {
-		if !found && !full && len(clist) == 0 && p.First != nil {
+		if !found && !full && !m.anchor && len(clist) == 0 && p.First != nil {
 			if to := p.First.Skip(s, pos); to > pos {
 				m.steps += int64(to - pos)
 				pos = to
 				m.nextPosition()
 			}
 		}
-		if !found && (!full || pos == from) {
+		if !found && (!(full || m.anchor) || pos == from) {
 			at := len(ccaps)
 			for range ncap {
 				ccaps = append(ccaps, -1)
@@ -47,7 +47,7 @@ func (m *Machine) runSlim(s string, from int, full bool) ([]int, bool, *Error) {
 				return nil, false, err
 			}
 		}
-		if len(clist) == 0 && (found || full) {
+		if len(clist) == 0 && (found || full || m.anchor) {
 			break
 		}
 		c, width := rune(-1), 0
@@ -109,7 +109,11 @@ func (m *Machine) addSlim(list []slim, caps []int, t slim, s string, pos int) ([
 		visits++
 		inst := &p.Insts[t.pc]
 		switch inst.Op {
-		case prog.InstChar, prog.InstMatch:
+		case prog.InstChar:
+			if m.live == nil || m.live.alive(t.pc, pos) {
+				list = append(list, t)
+			}
+		case prog.InstMatch:
 			list = append(list, t)
 		case prog.InstJmp:
 			stack = append(stack, slim{inst.Out, t.cap})

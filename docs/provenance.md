@@ -25,6 +25,12 @@ not read, and which code of our own was moved here.
     the Unique Particle Attribution rule of XML Schema Part 1: the notion of an expression in which the next
     character alone decides how to go on. Used to find positions with one thread (ADR 0008). The table and the
     way positions are recorded were worked out from our own program model; no text was open while writing it.
+  - J. E. Hopcroft, R. Motwani, J. D. Ullman, *Introduction to Automata Theory, Languages, and Computation*,
+    sections 2.3 and 4.2 (the subset construction; closure of regular languages under reversal): an automaton
+    that reads the input backwards over the edges of the program reversed. Used to mark where matches start
+    and which threads can still reach a match (ADR 0010, ADR 0011). How anchors are checked when reading
+    backwards and how threads are dropped were worked out from the definitions in F&O 3.1 5.6.2 and from our
+    own program model; no text was open while writing it.
 
 Pinned for stage 2 (2026-12-14): the texts above in the editions named; the files that tables are generated
 from and the test sets, each with its address and SHA-256, are in `testdata/sources.json` (Unicode Character

@@ -214,6 +214,14 @@ type Machine struct {
 	bt        *backtracker // tor z nawrotami, gdy program go wymaga
 	dfa       *dfa         // automat z tablicą przejść dla pytania bez pozycji, gdy program ma klasy znaków
 	noSingle  bool         // testy zgodności: nie używaj tablicy programu jednoznacznego
+	noBack    bool         // testy zgodności: FindAll bez mapy początków (ADR 0010)
+	back      *Machine     // FindAll: maszyna przebiegu wstecz (back.go)
+	marks     []uint64     // FindAll: mapa początków dopasowań, bit na bajt
+	anchor    bool         // szukanie tylko od pozycji from: bez przeskoku i bez dokładania startów
+	live      *Machine     // szukanie z odcinaniem: maszyna przebiegu wstecz z zapisanymi stanami pozycji
+	ids16     []uint16     // maszyna przebiegu wstecz: numer stanu dla każdej pozycji
+	ids32     []uint32     // to samo, gdy automat ma 65 536 stanów albo więcej
+	wide      bool         // bieżący przebieg zapisał numery w ids32
 	keepSteps bool         // FindAll: kroki kolejnych szukań sumują się do jednego budżetu
 
 	// Domknięcie liczone dla automatu (dfa.go): kotwice sprawdza kontekst stanu, nie napis.
@@ -239,7 +247,7 @@ func New(p *prog.Prog, lim Limits) *Machine {
 		}
 	}
 	if p.Classes != nil {
-		m.dfa = newDFA(p)
+		m.dfa = newDFA(p, false)
 	}
 	return m
 }
@@ -320,7 +328,7 @@ func (m *Machine) run(s string, from, groups int, full bool) ([]int, bool, *Erro
 	if from < 0 || from > len(s) || p.MinLen > int64(len(s)-from) {
 		return nil, false, nil
 	}
-	if !full || len(s)-from >= requiredFullLen {
+	if !m.anchor && (!full || len(s)-from >= requiredFullLen) {
 		// Znak, bez którego dopasowania nie ma: gdy brakuje go w reszcie napisu, odpowiedź jest gotowa. Krok
 		// za każdy bajt, jak przy przeskoku do początku dopasowania. Przy dopasowaniu całego napisu tylko dla
 		// napisów od requiredFullLen bajtów: krótką wartość szybciej jest po prostu przeczytać.
@@ -741,12 +749,30 @@ func (m *Machine) FindAll(s string, groups int) ([][]int, *Error) {
 	m.steps, m.keepSteps = 0, true
 	defer func() { m.keepSteps = false }()
 	pos, prevEnd := 0, -1
+	marks := m.startMarks(s)
+	defer m.releaseIDs()
 	for pos <= len(s) {
-		caps, ok, err := m.run(s, pos, groups, false)
+		var caps []int
+		var ok bool
+		var err *Error
+		if marks != nil {
+			at := nextMark(marks, pos)
+			if at < 0 {
+				break
+			}
+			m.anchor, m.live = true, m.back
+			caps, ok, err = m.run(s, at, groups, false)
+			m.anchor, m.live = false, nil
+		} else {
+			caps, ok, err = m.run(s, pos, groups, false)
+		}
 		if err != nil {
 			return nil, err
 		}
 		if !ok {
+			if marks != nil {
+				panic("exec: a marked start has no match") // mapa i tor z pozycjami muszą się zgadzać
+			}
 			break
 		}
 		start, end := caps[0], caps[1]

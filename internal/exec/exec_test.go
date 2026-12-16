@@ -310,9 +310,10 @@ func check(tree *syntax.Node, input string) string {
 		if r.all, err = m.FindAll(input, p.NumGroups); err != nil {
 			return budget(err)
 		}
-		// To samo torem z listami wątków także wtedy, gdy program jest jednoznaczny i ma własną tablicę.
+		// To samo torem z listami wątków od każdej pozycji, także wtedy, gdy program jest jednoznaczny i ma
+		// własną tablicę albo FindAll szuka od mapy początków (ADR 0010).
 		lists := New(p, Limits{})
-		lists.noSingle = true
+		lists.noSingle, lists.noBack = true, true
 		m.SetMaxSteps(maxSteps)
 		lists.SetMaxSteps(maxSteps)
 		for _, in := range []string{input, input + input + input} {

@@ -5,7 +5,14 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
 
 ## Unreleased
 
-Nothing yet.
+- `FindAll` for an expression in which more than one thread can be alive at once (for example `([a-z]+)e `)
+  first reads the input backwards with an automaton that knows, at every position, from which places of the
+  expression a match can still be reached. It marks where matches start and finds the positions of groups only
+  from those places, dropping every thread that cannot reach a match (ADR 0010, ADR 0011). `FindAll` is now
+  linear in the length of the input also for expressions such as `a.*b|a`, which used to read the rest of the
+  input again for every match: on 1,000 letters `a` 15,003 steps instead of 1.5 million. Used for inputs up to
+  1 MiB; the memory this needs is at most 4 MiB and usually 2 MiB. Results are unchanged; the number of steps
+  that `FindAllSteps` reports changes for these expressions.
 
 ## v0.2.0 (2026-12-16)
 

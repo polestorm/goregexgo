@@ -60,10 +60,17 @@ type dfa struct {
 	width   int  // długość rekordu jądra: 1 (instrukcja) albo, z licznikami, 2 + liczba liczników
 	order   []int32
 	sorted  []int32
+
+	// Tryb wstecz (ADR 0010, 0011): patrz back.go.
+	back  bool
+	hit   []bool  // stan × klasa: na pozycji przed znakiem tej klasy zaczyna się dopasowanie
+	good  []uint8 // wynik osiągalności dla instrukcji w bieżącym przejściu
+	chars []int32 // instrukcje znaku programu, rosnąco
+	abort bool    // tablice przekroczyły pamięć w trakcie przebiegu: numery stanów nie byłyby stałe
 }
 
-func newDFA(p *prog.Prog) *dfa {
-	d := &dfa{nc: p.Classes.N + 1, first: p.First != nil, memory: defaultDFAMemory}
+func newDFA(p *prog.Prog, back bool) *dfa {
+	d := &dfa{nc: p.Classes.N + 1, first: p.First != nil && !back, memory: defaultDFAMemory, back: back}
 	for i := range d.start {
 		d.start[i] = dfaUnknown
 	}
@@ -81,7 +88,7 @@ func newDFA(p *prog.Prog) *dfa {
 }
 
 func (d *dfa) flush() {
-	d.trans, d.cost, d.off, d.ctx, d.arena = d.trans[:0], d.cost[:0], d.off[:1], d.ctx[:0], d.arena[:0]
+	d.trans, d.cost, d.off, d.ctx, d.arena, d.hit = d.trans[:0], d.cost[:0], d.off[:1], d.ctx[:0], d.arena[:0], d.hit[:0]
 	clear(d.index)
 	for i := range d.start {
 		d.start[i] = dfaUnknown
@@ -143,6 +150,11 @@ func (d *dfa) intern(kernel []int32, ctx uint8) int32 {
 	for range d.nc {
 		d.trans = append(d.trans, dfaUnknown)
 		d.cost = append(d.cost, 0)
+	}
+	if d.back {
+		for range d.nc {
+			d.hit = append(d.hit, false)
+		}
 	}
 	return st
 }

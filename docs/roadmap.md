@@ -42,7 +42,9 @@ zrobione. Punkt 3, ADR 0009 (przyjęty): mniej przydziałów przy kompilacji, zr
 doszło uzupełnienie ADR 0008 o kotwice (przyjęte, zrobione). Pełny pomiar sześciu silników na
 `95b75b2` zrobiony; fuzzing: trzy fuzzery po 24 h rdzenia bez znalezisk, `FuzzMatch` powtórzony na `2616f5e` (24 h, bez
 znalezisk). **v0.2.0 wydane 2026-12-16.** Na v0.3.0:
-`FindAll` dla wyrażeń niejednoznacznych (`([a-z]+)e `).
+`FindAll` dla wyrażeń niejednoznacznych (`([a-z]+)e `): ADR 0010 i ADR 0011 (przyjęte 2026-12-16), zrobione:
+przebieg wstecz zaznacza początki dopasowań i odcina wątki bez szans, więc `FindAll` jest liniowy także dla
+`a.*b|a`. Przed wydaniem: fuzzing kandydata i pełny pomiar `tools/bench`.
 
 **Odłożone, do powrotu przy optymalizacji** (decyzja właściciela z 2026-12-15): szukanie od literału w środku
 wyrażenia automatem odwróconym (ADR 0007, część 2). Pomiar: w najgorszym przypadku 1,9 raza wolniej niż
