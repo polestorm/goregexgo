@@ -40,8 +40,8 @@ Stan 2026-12-15: punkt 1, ADR 0007: napisy wymagane (przyjęte) i numer stanu au
 (przyjęte) zrobione. Punkt 2, ADR 0008 (przyjęty): pozycje jednym wątkiem dla wyrażeń jednoznacznych,
 zrobione. Punkt 3, ADR 0009 (przyjęty): mniej przydziałów przy kompilacji, zrobione. Do v0.2.0
 doszło uzupełnienie ADR 0008 o kotwice (przyjęte, zrobione). Pełny pomiar sześciu silników na
-`95b75b2` zrobiony; zostaje fuzzing tego kandydata (w kolejkach od 2026-12-15; kampania na `f945948` uzupełnienia
-nie obejmuje). Na v0.3.0:
+`95b75b2` zrobiony; fuzzing: trzy fuzzery po 24 h rdzenia bez znalezisk, `FuzzMatch` przerwany po 15,2 h przez zbyt wolny
+test (`docs/test-log.md`), do powtórzenia. Na v0.3.0:
 `FindAll` dla wyrażeń niejednoznacznych (`([a-z]+)e `).
 
 **Odłożone, do powrotu przy optymalizacji** (decyzja właściciela z 2026-12-15): szukanie od literału w środku

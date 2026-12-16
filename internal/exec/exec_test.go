@@ -261,6 +261,10 @@ func same(a, b []int) bool { return reflect.DeepEqual(a, b) }
 // check porównuje nasz wynik z pakietem regexp i oba sposoby kompilacji liczników ze sobą. Zwraca opis
 // pierwszej różnicy albo napis pusty.
 func check(tree *syntax.Node, input string) string {
+	// Jedno drzewo to kilkadziesiąt wywołań, a fuzzer uznaje za zawieszone wejście, które liczy się ponad 10 s.
+	// Zagnieżdżone liczniki potrafią dać ponad milion kroków na wywołanie, więc droższe drzewa pomijamy,
+	// a wywołania na potrojonym napisie mają budżet (wyniku z błędem budżetu nie porównujemy).
+	const maxSteps = 1 << 17
 	var tr traits
 	tr.scan(tree)
 	if tr.beginLine && strings.HasSuffix(input, "\n") {
@@ -294,6 +298,10 @@ func check(tree *syntax.Node, input string) string {
 		} else if !ok {
 			r.search = nil
 		}
+		if m.Steps() > maxSteps {
+			overBudget = true
+			return r, ""
+		}
 		if r.full, ok, err = m.Full(input, p.NumGroups); err != nil {
 			return budget(err)
 		} else if !ok {
@@ -305,6 +313,8 @@ func check(tree *syntax.Node, input string) string {
 		// To samo torem z listami wątków także wtedy, gdy program jest jednoznaczny i ma własną tablicę.
 		lists := New(p, Limits{})
 		lists.noSingle = true
+		m.SetMaxSteps(maxSteps)
+		lists.SetMaxSteps(maxSteps)
 		for _, in := range []string{input, input + input + input} {
 			for _, groups := range []int{0, p.NumGroups} {
 				got, e1 := m.FindAll(in, groups)
@@ -314,6 +324,7 @@ func check(tree *syntax.Node, input string) string {
 				}
 			}
 		}
+		m.SetMaxSteps(0)
 		if _, yes, _ := m.Search(input, 0, -1); yes != (r.search != nil) {
 			return r, "Search without positions disagrees"
 		}
@@ -334,7 +345,8 @@ func check(tree *syntax.Node, input string) string {
 		// wątków zdominowanych i ze zbiorami liczników. Także na dłuższym napisie, żeby liczniki rosły.
 		plain := *p
 		plain.Classes = nil
-		nm := New(&plain, Limits{})
+		nm := New(&plain, Limits{MaxSteps: maxSteps})
+		m.SetMaxSteps(maxSteps)
 		for _, in := range []string{input, input + input + input} {
 			for from := 0; from <= len(in) && from < 4; from++ {
 				_, want, e1 := m.Search(in, from, 0)

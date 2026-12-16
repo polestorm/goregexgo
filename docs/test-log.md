@@ -96,3 +96,36 @@ time, no finding. With the campaigns on the earlier commits (`f60c400`, `aca5ffe
 |---|---|---|---|---|
 | 2026-12-15 | `18cc612` | `fn/matches.re.xml` of the W3C QT3 test suite (qt3tests `201a6e4`), on the engine alone | 1,002 of the 1,002 test cases that apply to XPath 3.1 pass | `go -C tools/fetch run . -root ../..`, then `go test ./regex -run TestQT3MatchesRE -v` |
 | 2026-12-15 | `18cc612` | the test workflow: Go 1.26 and Go 1.27.5 on Linux, macOS and Windows | all six jobs pass | workflow run 49531514543 |
+
+## Before v0.2.0
+
+### Fuzzing campaigns
+
+First candidate, `f945948`, one fuzzer per job:
+
+| Fuzzer | Commit | Station | From – to | Wall clock | Processes | Core-hours | Executions | New inputs | Failures |
+|---|---|---|---|---|---|---|---|---|---|
+| `internal/exec:FuzzMatch` | `f945948` | M6 (darwin/arm64, Apple M6) | 2026-12-15 20:46 – 2026-12-16 00:46 | 4 h | 6 | 24 (4 h × 6) | 1,195,145,728 | 2,625 | none |
+| `regex:FuzzCompileMatch` | `f945948` | P16 (linux/amd64, i9-13980HX) | 2026-12-15 20:46 – 23:46 | 3 h | 16 | 24 (3 h × 16 × 8/16: only the 8 fast cores count) | 2,031,828,612 | 2,900 | none |
+| `internal/exec:FuzzTracks` | `f945948` | E16 (linux/amd64, Core Ultra 7 155H, WSL2) | 2026-12-15 20:46 – 2026-12-16 01:34 | 4 h 48 min | 10 | 24 (4 h 48 min × 10 × 5/10: only 5 cores count) | 1,283,561,372 | 2,065 | none |
+| `internal/parse:FuzzParse` | `f945948` | pgx2 (linux/arm64, GB10) | 2026-12-15 21:52 – 2026-12-16 00:16 | 2 h 24 min | 18 | 24 (2 h 24 min × 18 × 10/18: only the 10 fast cores count) | 7,747,441,494 | 959 | none |
+
+Second candidate, `95b75b2` (the single thread covers anchors), one fuzzer per job:
+
+| Fuzzer | Commit | Station | From – to | Wall clock | Processes | Core-hours | Executions | New inputs | Failures |
+|---|---|---|---|---|---|---|---|---|---|
+| `internal/exec:FuzzMatch` | `95b75b2` | P16 (linux/amd64, i9-13980HX) | 2026-12-15 23:46 – 2026-12-16 01:40 | 1 h 54 min of 3 h | 16 | 15.2 (1 h 54 min × 16 × 8/16) | 479,191,030 | 2,700 | stopped by one input that took more than 10 s, see below |
+| `regex:FuzzCompileMatch` | `95b75b2` | M6 (darwin/arm64, Apple M6) | 2026-12-16 00:46 – 04:46 | 4 h | 6 | 24 (4 h × 6) | 2,754,276,960 | 2,941 | none |
+| `internal/exec:FuzzTracks` | `95b75b2` | E16 (linux/amd64, Core Ultra 7 155H, WSL2) | 2026-12-16 01:34 – 06:22 | 4 h 48 min | 10 | 24 (4 h 48 min × 10 × 5/10) | 1,200,447,714 | 2,022 | none |
+| `internal/parse:FuzzParse` | `95b75b2` | P16 (linux/amd64, i9-13980HX) | 2026-12-16 01:40 – 04:40 | 3 h | 16 | 24 (3 h × 16 × 8/16) | 4,172,490,295 | 932 | none |
+
+All binaries were built with coverage instrumentation, with Go 1.26.6; every job ran alone on its station.
+
+The stopped `FuzzMatch`: the fuzzer gives up on an input that takes more than 10 s ("deadlocked!"). The input is
+an expression with three nested counters on a text of 64 bytes. It is not a hang of the library: one call takes
+6 to 80 ms on an Apple M4 and the step counts are the same in v0.1.0, `f945948` and `95b75b2`. One execution of
+the fuzzer makes several dozen such calls, some on the text repeated three times, and with instrumentation and
+16 processes on P16 they took 9 to 11 s together. The test now leaves out expressions that need more than 131,072
+steps for the first search and gives the calls on the repeated text a budget of as many (1.9 s for this input
+under the same load). The input is a seed in `internal/exec/testdata/fuzz/FuzzMatch`. The library code does not
+change; `FuzzMatch` has to be run again for its full time.

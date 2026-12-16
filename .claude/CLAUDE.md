@@ -72,11 +72,10 @@ budowania (Go 1.26: Unicode 15.0.0, Go 1.27: 17.0.0). XSD czeka tylko na tag. Ka
 tyle samo zapisany wynik. Punkt 2 planu (`FindAll`): ADR 0008 przyjęty, zrobione
 (`internal/prog/single.go`, `internal/exec/single.go`). Punkt 3 (koszt
 kompilacji): ADR 0009 przyjęty, zrobione. Kandydat v0.2.0 to `95b75b2` (uzupełnienie
-ADR 0008 o kotwice, przyjęte); pełny pomiar na nim zrobiony (`docs/bench/2026-12-15-95b75b2.tsv`), fuzzing zlecony
-2026-12-15: P16 `goregexgo-95b75b2` (`FuzzMatch`), M6 `-2` (`FuzzCompileMatch`), E16 `-3` (`FuzzTracks`), P16 `-4`
-(`FuzzParse`), do ok. 06:22 16 grudnia. Wcześniejsza kampania na `f945948`, zlecona 2026-12-15 20:46: M6
-`goregexgo-f945948` (`FuzzMatch`), P16 `-2` (`FuzzCompileMatch`), E16 `-3` (`FuzzTracks`), pgx2 `-4` (`FuzzParse`),
-do ok. 01:34; obie zebrać do `docs/test-log.md`. Tag v0.2.0 na osobne polecenie. Każda dalsza zmiana kodu biblioteki: przed v0.2.0 nowy fuzzing i pełny pomiar `tools/bench`.
+ADR 0008 o kotwice, przyjęte); pełny pomiar na nim zrobiony (`docs/bench/2026-12-15-95b75b2.tsv`), fuzzing
+zebrany do `docs/test-log.md`: bez znalezisk w bibliotece, ale `FuzzMatch` przerwał się po 15,2 h rdzenia na
+wejściu, które w teście liczyło się ponad 10 s (poprawiony test `check`, kod biblioteki bez zmian); do
+powtórzenia pełne 24 h `FuzzMatch`. Tag v0.2.0 na osobne polecenie. Każda dalsza zmiana kodu biblioteki: przed v0.2.0 nowy fuzzing i pełny pomiar `tools/bench`.
 
 Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`, `docs/adr/0003-limits.md`, `docs/adr/0004-back-references.md`, `docs/adr/0005-performance.md` i `docs/adr/0006-required-character-and-large-counters.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
 `docs/adr/open-questions.md`; `docs/brief.md` to założenia sprzed ADR 0001.
