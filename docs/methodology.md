@@ -3,8 +3,8 @@
 The comparison in the README comes from one tool, `tools/bench`, and one recorded result,
 [`docs/bench/2026-12-15-95b75b2.tsv`](bench/2026-12-15-95b75b2.tsv). Everything needed to repeat it is in
 this repository; the other engines are fetched by the `go` command as the modules pinned in
-`tools/bench/go.mod`. It was measured at `95b75b2`, the code
-prepared for v0.2.0. Earlier results: [`2026-12-15-f945948.tsv`](bench/2026-12-15-f945948.tsv) (the same workloads,
+`tools/bench/go.mod`. It was measured at `95b75b2`, the library
+code of v0.2.0. Earlier results: [`2026-12-15-f945948.tsv`](bench/2026-12-15-f945948.tsv) (the same workloads,
 before the single thread covered anchors), [`2026-12-15-0cb6e9e.tsv`](bench/2026-12-15-0cb6e9e.tsv) (the code of v0.1.0,
 without the `search` workloads `address after digits` and `address before a digit` and the `findall` workloads
 `words ending in e` and `lines`),

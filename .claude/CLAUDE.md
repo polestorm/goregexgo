@@ -74,8 +74,8 @@ tyle samo zapisany wynik. Punkt 2 planu (`FindAll`): ADR 0008 przyjęty, zrobion
 kompilacji): ADR 0009 przyjęty, zrobione. Kandydat v0.2.0 to `95b75b2` (uzupełnienie
 ADR 0008 o kotwice, przyjęte); pełny pomiar na nim zrobiony (`docs/bench/2026-12-15-95b75b2.tsv`), fuzzing
 zebrany do `docs/test-log.md`: bez znalezisk w bibliotece, ale `FuzzMatch` przerwał się po 15,2 h rdzenia na
-wejściu, które w teście liczyło się ponad 10 s (poprawiony test `check`, kod biblioteki bez zmian); do
-powtórzenia pełne 24 h `FuzzMatch`. Tag v0.2.0 na osobne polecenie. Każda dalsza zmiana kodu biblioteki: przed v0.2.0 nowy fuzzing i pełny pomiar `tools/bench`.
+wejściu, które w teście liczyło się ponad 10 s (poprawiony test `check`, kod biblioteki bez zmian); powtórzony
+na `2616f5e` (P16, 24 h rdzenia, bez znalezisk); **v0.2.0 wydane 2026-12-16** na polecenie właściciela (podpisany tag, kod biblioteki `95b75b2`); następne v0.3.0 (`docs/roadmap.md`). Każda dalsza zmiana kodu biblioteki: przed v0.2.0 nowy fuzzing i pełny pomiar `tools/bench`.
 
 Zacznij od `docs/adr/0001-scope-and-acceptance.md`, `docs/adr/0002-counters.md`, `docs/adr/0003-limits.md`, `docs/adr/0004-back-references.md`, `docs/adr/0005-performance.md` i `docs/adr/0006-required-character-and-large-counters.md`, potem `docs/roadmap.md`, `docs/provenance.md`,
 `docs/adr/open-questions.md`; `docs/brief.md` to założenia sprzed ADR 0001.

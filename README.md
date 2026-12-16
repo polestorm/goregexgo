@@ -6,7 +6,7 @@ no cgo and no dependencies outside the standard library.
 
 Compared with five other engines for Go: the time each needs for the same work, as a multiple of the time of
 goregexgo, so goregexgo is 1 and a lower number is faster (2026-12-15, Apple M4,
-the code prepared for v0.2.0)[^1]:
+the code of v0.2.0)[^1]:
 
 | | goregexgo | `regexp` (Go 1.26.6) | `grafana/regexp` | `coregex` | `go-re2` | `regexp2` |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
@@ -47,13 +47,13 @@ The go\*go libraries match XSD and XPath regular expressions today by translatin
 
 What goregexgo gives, and what it does not:
 
-| | v0.1.0 |
+| | v0.2.0 |
 |---|---|
 | Flavours | XPath 3.1 (F&O 3.1, section 5.6) and XSD 1.0 (Part 2, appendix F) |
 | Expressions without back-references | matched without backtracking, in time linear in the length of the input; yes-or-no answers from a table of transitions |
 | Expressions with back-references | matched by backtracking under a step budget given by the caller; running out of budget is an error with a fixed code, never a hang |
 | Limits | pattern length, nesting and program size, each with a fixed error code |
-| Not in v0.1.0 | look-ahead and look-behind, named groups, POSIX classes, matching on bytes, replacing and splitting, a Perl or RE2 flavour |
+| Not in v0.2.0 | look-ahead and look-behind, named groups, POSIX classes, matching on bytes, replacing and splitting, a Perl or RE2 flavour |
 
 Where it is weaker:
 
@@ -91,7 +91,7 @@ Where it is weaker:
 
 ## Usage
 
-`go get github.com/polestorm/goregexgo@v0.1.0`, Go 1.26 or later; the package is
+`go get github.com/polestorm/goregexgo@v0.2.0`, Go 1.26 or later; the package is
 `github.com/polestorm/goregexgo/regex`.
 
 ```go
@@ -117,9 +117,11 @@ caller, on top of `FindAll`.
 
 ## Status
 
-**v0.1.0 (2026-12-15), the first release.** Both flavours compile and match, including back-references. The
-engine is not yet a dependency of the libraries it is
-written for, and the API may still change.
+**v0.2.0 (2026-12-16).** Both flavours compile and match, including back-references. v0.2.0 is about speed:
+searching for strings every match must contain, finding all matches with one thread where the expression allows
+it, and cheaper compilation; answers and positions are the same as in v0.1.0, and so is the API
+([docs/CHANGELOG.md](docs/CHANGELOG.md)). The engine is not yet a dependency of the libraries it is written for,
+and the API may still change.
 
 The XPath 3.1 and XSD 1.0 flavours compile to one program.
 A yes-or-no question about an expression without large counters is answered from a table of transitions built
@@ -130,13 +132,13 @@ answers with the error `budget` when the budget runs out. All 1,002 test cases o
 on random expression trees ([docs/differences.md](docs/differences.md) lists where the two differ on purpose),
 and the ways of matching against each other and against a small reference interpreter. `goxpath3go` and
 `goxsdgo` have both run their test suites on the engine without a regression, in working copies; neither
-depends on it yet. The code of the release (`a5f6397`) was fuzzed for 96 core-hours, 24 for each of
-its four fuzzers, the longest run 6 hours of wall-clock time, with no finding; with the campaigns on its earlier
-commits the fuzzers ran for 432 core-hours. The same results, to the step count, come out on macOS and Linux,
+depends on it yet. The library code of the release (`95b75b2`) was fuzzed for 96 core-hours, 24 for each of
+its four fuzzers, the longest run 4 hours 48 minutes of wall-clock time, with no finding; with the campaigns on
+earlier commits since v0.1.0 the fuzzers ran for 207 core-hours for this release. The same results, to the step count, come out on macOS and Linux,
 on arm64, amd64 and 32-bit x86 (a digest of a fixed set of expressions and inputs is part of the tests),
 and the test workflow runs them on Linux, macOS and Windows with Go 1.26 and Go 1.27. Fuzzing campaigns and corpus runs are
-recorded in the [test log](docs/test-log.md). The plan is in [docs/roadmap.md](docs/roadmap.md); the next release, v0.2.0, is about speed in the places
-listed under "Where it is weaker".
+recorded in the [test log](docs/test-log.md). The plan is in [docs/roadmap.md](docs/roadmap.md); the next steps are `FindAll` for
+expressions where several threads live at once and searching from a literal in the middle of an expression.
 
 ## The test corpus
 
@@ -154,8 +156,8 @@ libraries that will use the engine.
 `go-re2`, `regexp2`): the same expression written for each, inputs generated from a fixed seed, the answers
 compared with those of goregexgo, the median of five runs. The workloads, the
 commands and what the comparison does not show are in [docs/methodology.md](docs/methodology.md); the recorded
-result is [docs/bench/2026-12-15-95b75b2.tsv](docs/bench/2026-12-15-95b75b2.tsv), measured at `95b75b2`, the code
-prepared for v0.2.0; that of v0.1.0 is [docs/bench/2026-12-15-0cb6e9e.tsv](docs/bench/2026-12-15-0cb6e9e.tsv).
+result is [docs/bench/2026-12-15-95b75b2.tsv](docs/bench/2026-12-15-95b75b2.tsv), measured at `95b75b2`, the library
+code of v0.2.0; that of v0.1.0 is [docs/bench/2026-12-15-0cb6e9e.tsv](docs/bench/2026-12-15-0cb6e9e.tsv).
 
 ## Documentation
 

@@ -5,6 +5,23 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.2.0 (2026-12-16)
+
+Speed. Answers, positions of matches and groups are the same as in v0.1.0, and so is the exported API
+(`api/regex.txt`); the number of steps reported by `MatchStringSteps` and `FindAllSteps` is lower for many
+expressions. One fix: U+FFFD written in an expression and input that is not valid UTF-8 (below). The tag is
+signed.
+
+The library code is that of commit `95b75b2`; the later commits change tests and documents. The four fuzzers
+ran for 96 core-hours on that code with coverage guidance and without a finding in the library, and for 207
+core-hours counting the campaigns on `f945948` and an interrupted run (`docs/test-log.md`). The comparison with
+five other engines in the README is measured on that code. The test workflow passes with Go 1.26 and Go 1.27
+on Linux, macOS and Windows.
+
+The entries below are the history of this release, oldest first.
+
 - 2026-12-15: required strings in place of required characters (ADR 0007). The compiler now keeps up
   to three strings that occur in every match, each a run of adjacent literal characters of the expression
   (`.org` in `[a-z]+@[a-z]+\.org`), and a search in a text without one of them answers without reading the

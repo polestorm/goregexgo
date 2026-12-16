@@ -129,3 +129,34 @@ the fuzzer makes several dozen such calls, some on the text repeated three times
 steps for the first search and gives the calls on the repeated text a budget of as many (1.9 s for this input
 under the same load). The input is a seed in `internal/exec/testdata/fuzz/FuzzMatch`. The library code does not
 change; `FuzzMatch` has to be run again for its full time.
+
+`FuzzMatch` again, on `2616f5e` (the bounded check; library code as in `95b75b2`):
+
+| Fuzzer | Commit | Station | From – to | Wall clock | Processes | Core-hours | Executions | New inputs | Failures |
+|---|---|---|---|---|---|---|---|---|---|
+| `internal/exec:FuzzMatch` | `2616f5e` | P16 (linux/amd64, i9-13980HX) | 2026-12-16 08:10 – 11:10 | 3 h | 16 | 24 (3 h × 16 × 8/16) | 753,329,596 | 2,759 | none |
+
+Built with coverage instrumentation, with Go 1.26.6; the job ran alone on its station. No failing input was
+written, so no seed came back to the repository; the fuzz caches of this job and of the eight jobs above were
+removed (2026-12-16). With it, the library code of `95b75b2` has 24 core-hours of each of its four fuzzers and no
+finding.
+
+## v0.2.0 (2026-12-16)
+
+Library code of commit `95b75b2`; the tag `v0.2.0` is on the commit that adds this entry. The later commits
+change tests and documents: `2616f5e` bounds the work of the `FuzzMatch` check and adds a seed.
+
+### Fuzzing
+
+The campaigns are the rows above ("Before v0.2.0"). On the library code of the release: four fuzzers, 24
+core-hours each, 96 core-hours (`FuzzCompileMatch`, `FuzzTracks`, `FuzzParse` on `95b75b2`, `FuzzMatch` on
+`2616f5e`), 8,880,544,565 executions, the longest run 4 hours 48 minutes of wall-clock time, no finding. With the
+campaign on `f945948` and the interrupted `FuzzMatch` on `95b75b2`: 207.2 core-hours, no finding in the library.
+Stations: P16, E16 (linux/amd64), pgx2 (linux/arm64), M6 (darwin/arm64). All binaries were built with coverage
+instrumentation, with Go 1.26.6.
+
+### Test corpora
+
+| Date | Commit | Corpus | Result | Raw result |
+|---|---|---|---|---|
+| 2026-12-16 | `2616f5e` | `fn/matches.re.xml` of the W3C QT3 test suite (qt3tests `201a6e4`), on the engine alone | 1,002 of the 1,002 test cases that apply to XPath 3.1 pass | `go -C tools/fetch run . -root ../..`, then `go test ./regex -run TestQT3MatchesRE -v` |
