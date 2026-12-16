@@ -29,7 +29,7 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
   thread of ADR 0008 did not cover; in the result recorded at `f945948` goregexgo is slower than `regexp` on both
   (1.3 and 5.7 times). The second is faster since the extension to anchors.
 - 2026-12-15: `tools/bench` has two more search workloads, where the required strings are in the text and a
-  match is not. The comparison is measured again at `f945948` (`docs/bench/2026-12-15-f945948.tsv`); the README
+  match is not. The comparison is measured again at `95b75b2` (`docs/bench/2026-12-15-95b75b2.tsv`); the README
   table and its list of weaker points follow it.
 
 ## v0.1.0 (2026-12-15)
