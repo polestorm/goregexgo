@@ -5,7 +5,20 @@ Versions follow semantic versioning. In 0.x the API may grow; an incompatible ch
 
 ## Unreleased
 
-- `FindAll` for an expression in which more than one thread can be alive at once (for example `([a-z]+)e `)
+Nothing yet.
+
+## v0.3.0 (2026-12-17)
+
+`FindAll` in linear time. Answers, positions of matches and groups are the same as in v0.2.0, and so is the
+exported API (`api/regex.txt`); the number of steps reported by `FindAllSteps` changes for expressions in which
+more than one thread can be alive at once. The tag is signed.
+
+The library code is that of commit `dd5ee30`; the later commits change documents. The four fuzzers ran for 96
+core-hours on that code with coverage guidance and without a finding (`docs/test-log.md`). The comparison with
+five other engines in the README is measured on that code. The test workflow passes with Go 1.26 and Go 1.27
+on Linux, macOS and Windows.
+
+- 2026-12-16: `FindAll` for an expression in which more than one thread can be alive at once (for example `([a-z]+)e `)
   first reads the input backwards with an automaton that knows, at every position, from which places of the
   expression a match can still be reached. It marks where matches start and finds the positions of groups only
   from those places, dropping every thread that cannot reach a match (ADR 0010, ADR 0011). `FindAll` is now

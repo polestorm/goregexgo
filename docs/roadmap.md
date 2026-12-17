@@ -44,7 +44,8 @@ doszło uzupełnienie ADR 0008 o kotwice (przyjęte, zrobione). Pełny pomiar sz
 znalezisk). **v0.2.0 wydane 2026-12-16.** Na v0.3.0:
 `FindAll` dla wyrażeń niejednoznacznych (`([a-z]+)e `): ADR 0010 i ADR 0011 (przyjęte 2026-12-16), zrobione:
 przebieg wstecz zaznacza początki dopasowań i odcina wątki bez szans, więc `FindAll` jest liniowy także dla
-`a.*b|a`. Przed wydaniem: fuzzing kandydata i pełny pomiar `tools/bench`.
+`a.*b|a`. Fuzzing kandydata `dd5ee30` (4 × 24 h rdzenia, bez znalezisk) i pełny pomiar `tools/bench` na nim
+zrobione. **v0.3.0 wydane 2026-12-17.**
 
 **Odłożone, do powrotu przy optymalizacji** (decyzja właściciela z 2026-12-15): szukanie od literału w środku
 wyrażenia automatem odwróconym (ADR 0007, część 2). Pomiar: w najgorszym przypadku 1,9 raza wolniej niż

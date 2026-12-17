@@ -179,3 +179,21 @@ Built with coverage instrumentation (each log starts with "gathering baseline co
 job ran alone on its station. In total 96 core-hours, 12,420,713,067 executions, the longest run 4 hours of
 wall-clock time, no finding. No failing input was written, so no seed came back to the repository; the fuzz
 caches of the four jobs were removed (2026-12-17).
+
+## v0.3.0 (2026-12-17)
+
+Library code of commit `dd5ee30`; the tag `v0.3.0` is on the commit that adds this entry. The later commits
+change documents only.
+
+### Fuzzing
+
+The campaign is the table above ("Before v0.3.0"): four fuzzers on `dd5ee30`, 24 core-hours each, 96
+core-hours, 12,420,713,067 executions, the longest run 4 hours of wall-clock time, no finding. Stations: P16
+(linux/amd64), pgx1 and pgx2 (linux/arm64), M6 (darwin/arm64). All binaries were built with coverage
+instrumentation, with Go 1.26.6.
+
+### Test corpora
+
+| Date | Commit | Corpus | Result | Raw result |
+|---|---|---|---|---|
+| 2026-12-17 | `0652eac` | `fn/matches.re.xml` of the W3C QT3 test suite (qt3tests `201a6e4`), on the engine alone | 1,002 of the 1,002 test cases that apply to XPath 3.1 pass | `go -C tools/fetch run . -root ../..`, then `go test ./regex -run TestQT3MatchesRE -v` |
