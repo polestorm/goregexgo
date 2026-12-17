@@ -160,3 +160,22 @@ instrumentation, with Go 1.26.6.
 | Date | Commit | Corpus | Result | Raw result |
 |---|---|---|---|---|
 | 2026-12-16 | `2616f5e` | `fn/matches.re.xml` of the W3C QT3 test suite (qt3tests `201a6e4`), on the engine alone | 1,002 of the 1,002 test cases that apply to XPath 3.1 pass | `go -C tools/fetch run . -root ../..`, then `go test ./regex -run TestQT3MatchesRE -v` |
+
+## Before v0.3.0
+
+### Fuzzing campaigns
+
+Candidate `dd5ee30` (ADR 0010 and 0011: `FindAll` reads the input backwards first and is linear), one fuzzer per
+job:
+
+| Fuzzer | Commit | Station | From – to | Wall clock | Processes | Core-hours | Executions | New inputs | Failures |
+|---|---|---|---|---|---|---|---|---|---|
+| `internal/exec:FuzzMatch` | `dd5ee30` | P16 (linux/amd64, i9-13980HX) | 2026-12-16 21:54 – 2026-12-17 00:54 | 3 h | 16 | 24 (3 h × 16 × 8/16: only the 8 fast cores count) | 685,868,208 | 2,757 | none |
+| `internal/exec:FuzzTracks` | `dd5ee30` | pgx1 (linux/arm64, GB10) | 2026-12-16 22:07 – 2026-12-17 00:31 | 2 h 24 min | 18 | 24 (2 h 24 min × 18 × 10/18: only the 10 fast cores count) | 2,777,732,653 | 2,152 | none |
+| `regex:FuzzCompileMatch` | `dd5ee30` | pgx2 (linux/arm64, GB10) | 2026-12-16 21:55 – 2026-12-17 00:19 | 2 h 24 min | 18 | 24 (2 h 24 min × 18 × 10/18) | 3,518,708,850 | 3,090 | none |
+| `internal/parse:FuzzParse` | `dd5ee30` | M6 (darwin/arm64, Apple M6) | 2026-12-16 22:38 – 2026-12-17 02:39 | 4 h | 6 | 24 (4 h × 6) | 5,438,403,356 | 974 | none |
+
+Built with coverage instrumentation (each log starts with "gathering baseline coverage"), with Go 1.26.6; each
+job ran alone on its station. In total 96 core-hours, 12,420,713,067 executions, the longest run 4 hours of
+wall-clock time, no finding. No failing input was written, so no seed came back to the repository; the fuzz
+caches of the four jobs were removed (2026-12-17).

@@ -1,10 +1,11 @@
 # How the comparison is measured
 
 The comparison in the README comes from one tool, `tools/bench`, and one recorded result,
-[`docs/bench/2026-12-15-95b75b2.tsv`](bench/2026-12-15-95b75b2.tsv). Everything needed to repeat it is in
+[`docs/bench/2026-12-17-dd5ee30.tsv`](bench/2026-12-17-dd5ee30.tsv). Everything needed to repeat it is in
 this repository; the other engines are fetched by the `go` command as the modules pinned in
-`tools/bench/go.mod`. It was measured at `95b75b2`, the library
-code of v0.2.0. Earlier results: [`2026-12-15-f945948.tsv`](bench/2026-12-15-f945948.tsv) (the same workloads,
+`tools/bench/go.mod`. It was measured at `dd5ee30`, the library
+code of the v0.3.0 candidate. Earlier results: [`2026-12-15-95b75b2.tsv`](bench/2026-12-15-95b75b2.tsv) (the code
+of v0.2.0, the same workloads), [`2026-12-15-f945948.tsv`](bench/2026-12-15-f945948.tsv) (the same workloads,
 before the single thread covered anchors), [`2026-12-15-0cb6e9e.tsv`](bench/2026-12-15-0cb6e9e.tsv) (the code of v0.1.0,
 without the `search` workloads `address after digits` and `address before a digit` and the `findall` workloads
 `words ending in e` and `lines`),
@@ -94,7 +95,9 @@ with goregexgo as 1.
 ## The recorded result
 
 Machine: MacBook Air, Apple M4, macOS, on mains power, Go 1.26.6, darwin/arm64, one run of the tool with nothing
-else measured at the same time (30 minutes, 23:02 to 23:32 on 2026-12-15). The machine was in normal use, so single numbers can be off by several percent;
+else measured at the same time (30 minutes, 10:15 to 10:45 on 2026-12-17). The machine was in normal use, so single numbers can be off by several percent;
+in this run the `validate` workloads, measured first, took up to 47% longer than on 2026-12-15 for every engine
+alike, while goregexgo alone at `95b75b2` and at `dd5ee30`, run in turn right afterwards, differed by less than 1%;
 the differences the table reports are much larger than that, except where the ratio is close to 1.
 
 ## What the comparison does not show
