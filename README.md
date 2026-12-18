@@ -132,7 +132,7 @@ answers with the error `budget` when the budget runs out. All 1,002 test cases o
 `fn/matches.re.xml` that apply to XPath 3.1 pass on the engine alone. The core is tested against Go's `regexp`
 on random expression trees ([docs/differences.md](docs/differences.md) lists where the two differ on purpose),
 and the ways of matching against each other and against a small reference interpreter. `goxpath3go` uses the
-engine as its default since its commit `ca5c1fc`; `goxsdgo` has run its test suites on it without a regression,
+engine as its default since its v0.2.0 (on goregexgo v0.3.0); `goxsdgo` has run its test suites on it without a regression,
 in a working copy. The library code of the release (`dd5ee30`) was fuzzed for 96 core-hours, 24 for each of
 its four fuzzers, the longest run 4 hours of wall-clock time, with no finding. The same results, to the step count, come out on macOS and Linux,
 on arm64, amd64 and 32-bit x86 (a digest of a fixed set of expressions and inputs is part of the tests),
